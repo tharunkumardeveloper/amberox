@@ -1,0 +1,13 @@
+#!/bin/sh
+# Blocks a commit that contains an API key, fails formatting or fails lint.
+# Enabled by `npm run hooks` (git config core.hooksPath .githooks).
+set -e
+if git diff --cached | grep -qE 'AIza[0-9A-Za-z_-]{20,}|gsk_[0-9A-Za-z]{20,}'; then
+  echo "pre-commit: an API key is in the staged diff. Remove it." >&2
+  exit 1
+fi
+for side in server client; do
+  files=$(git diff --cached --name-only --diff-filter=ACM -- "$side" | grep -E '\.(ts|tsx)$' | sed "s#^$side/##" || true)
+  [ -z "$files" ] && continue
+  (cd "$side" && npx prettier --check $files && npx eslint --max-warnings 0 $files)
+done

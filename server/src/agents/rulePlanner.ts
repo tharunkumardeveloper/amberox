@@ -1,5 +1,6 @@
 import { inr } from '../lib/format.js';
 import { finalizeResult } from './finalize.js';
+import { fitBudget } from './fitBudget.js';
 import { daysBetween, toMinutes, todayIso } from '../lib/time.js';
 import type { EventInput } from '../schemas/input.js';
 import type { BudgetItem, ChecklistItem, ScheduleItem } from '../schemas/plan.js';
@@ -101,6 +102,12 @@ export function ruleBudget(input: EventInput, kind: Kind): BudgetItem[] {
   if (reserve > 0) {
     const notes = 'Buffer for price changes and last-minute needs';
     items.push({ category: 'Contingency reserve', amount: reserve, notes });
+  }
+  // Tiny budgets: the food floor alone can exceed it, so apply the same safety net as the agents.
+  if (reserve < 0) {
+    const notes = 'Minimum 5% buffer';
+    items.push({ category: 'Contingency reserve', amount: Math.ceil(budget * 0.05), notes });
+    fitBudget({ schedule: [], checklist: [], budget: items }, budget);
   }
   return items;
 }

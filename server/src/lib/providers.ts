@@ -1,11 +1,5 @@
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
-import {
-  GROQ_PREFIX,
-  label,
-  withModelFallback,
-  type ModelCall,
-  type ModelConfig,
-} from './llm.js';
+import { GROQ_PREFIX, label, withModelFallback, type ModelCall, type ModelConfig } from './llm.js';
 
 /** Provider adapters: the only code that talks to Gemini and Groq. */
 

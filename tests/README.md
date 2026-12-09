@@ -4,7 +4,7 @@ Every suite runs in [CI](../.github/workflows/ci.yml) on each push (lint → typ
 
 | Kind | Where | Count | Run |
 | --- | --- | --- | --- |
-| Unit: validators, schemas, readiness, stress, rule planner | [`server/tests/`](../server/tests) | 37 server tests | `npm test --prefix server` |
+| Unit: validators, schemas, readiness, stress, rule planner | [`server/tests/`](../server/tests) | 80 server tests | `npm test --prefix server` |
 | Agent loop + fallback (fake LLM): retry, Gemini → Groq, revision rounds, safety net, edits | [`server/tests/agents.test.ts`](../server/tests/agents.test.ts), [`edit.test.ts`](../server/tests/edit.test.ts) | in the 37 | same |
 | API / integration (supertest): 400 / 429 / 503, CORS, helmet, 0-call recorded run | [`server/tests/api.test.ts`](../server/tests/api.test.ts), [`quality.test.ts`](../server/tests/quality.test.ts) | in the 37 | same |
 | Client logic: graph, SSE, `.ics`, saved plans, form rules, run sheet, WhatsApp, diffs, API client | [`client/src/lib/*.test.ts`](../client/src/lib) | 45 client tests | `npm run coverage --prefix client` |

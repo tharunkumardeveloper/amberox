@@ -9,7 +9,7 @@ export default defineConfig({
       include: ['src/**'],
       exclude: ['src/index.ts', 'src/fixtures/**'],
       // CI fails if coverage drops below today's level.
-      thresholds: { statements: 85, lines: 85, functions: 85, branches: 65 },
+      thresholds: { statements: 87, lines: 88, functions: 85, branches: 70 },
     },
   },
 });

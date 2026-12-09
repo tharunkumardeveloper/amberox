@@ -8,7 +8,7 @@
   <a href="https://www.linkedin.com/feed/update/urn:li:activity:7536303632422576128/"><img alt="LinkedIn post" src="https://img.shields.io/badge/LinkedIn-post-0a66c2?style=for-the-badge&logo=linkedin&logoColor=white" /></a>
   <a href="https://amberox.vercel.app"><img alt="Live demo" src="https://img.shields.io/badge/▶_Live_demo-amberox.vercel.app-f59e0b?style=for-the-badge" /></a>
   <a href="https://github.com/tharunkumardeveloper/amberox/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/tharunkumardeveloper/amberox/ci.yml?branch=main&style=for-the-badge&label=CI&logo=githubactions&logoColor=white" /></a>
-  <img alt="Tests: 82 passing" src="https://img.shields.io/badge/tests-82_passing-10b981?style=for-the-badge&logo=vitest&logoColor=white" />
+  <img alt="Tests: 125 passing" src="https://img.shields.io/badge/tests-125_passing-10b981?style=for-the-badge&logo=vitest&logoColor=white" />
   <img alt="Lighthouse accessibility 100" src="https://img.shields.io/badge/Lighthouse_a11y-100-10b981?style=for-the-badge&logo=lighthouse&logoColor=white" />
   <img alt="Google Gemini" src="https://img.shields.io/badge/Google_Gemini-8e75b2?style=for-the-badge&logo=googlegemini&logoColor=white" />
   <img alt="Cloud Run ready" src="https://img.shields.io/badge/Cloud_Run-ready-4285f4?style=for-the-badge&logo=googlecloud&logoColor=white" />
@@ -86,7 +86,7 @@ One evidence file per judged area, with measured numbers: [Code quality](CODE_QU
 | **Code quality** | Typed end to end (TypeScript + zod), one module per agent and per validator. ESLint enforces **complexity ≤ 12, ≤ 80 lines per function, depth ≤ 3, ≤ 4 params** on server *and* client, all clean in [CI](.github/workflows/ci.yml) |
 | **Security** | Strict input schemas, prompt-injection guard, helmet, CORS allow-list, rate limits, see [Security](#security) |
 | **Efficiency** | Parallel steps, one AI review, 15-minute cache, 0-call demo, see [Efficiency](#efficiency) |
-| **Testing** | 82 tests incl. API, fallback, stress test and axe scans, plus a [single AI vs trio benchmark](docs/benchmark.md), see [Testing](#testing) |
+| **Testing** | 125 tests incl. API, fallback, stress test and axe scans, plus a [single AI vs trio benchmark](docs/benchmark.md), see [Testing](#testing) |
 | **Accessibility** | Lighthouse 100 + automated axe-core checks, see [Accessibility](#accessibility) |
 | **Google services** | Gemini for all agents, Cloud Run config, Calendar export, see [Google Services](#google-services) |
 
@@ -126,7 +126,7 @@ Lighthouse **100** on mobile and desktop. Every field has a label with linked er
 
 ## Testing
 
-**82 Vitest tests** (37 server, 45 client) run on every push in [CI](.github/workflows/ci.yml): lint → typecheck → test → build. They cover validators, input limits and injection, midnight end times, retry and the Gemini → Groq fallback, the revision loop and budget safety net, 400/404/429, CORS, the zero-call recorded run, the concierge, the Cloud Run static mode, graph connectivity, SSE parsing, `.ics`, saved plans, the rule-based fallback (every event kind passes all 5 checks), safety + contingency rules, the readiness score, the stress-test API, form validation, the run sheet, WhatsApp lists, plan diffs and axe-core WCAG 2.1 AA scans with a negative control. Per-suite table: [docs/overview.md](docs/overview.md#testing).
+**125 Vitest tests** (80 server, 45 client) run on every push in [CI](.github/workflows/ci.yml): lint → typecheck → test → build. They cover validators, input limits and injection, midnight end times, retry and the Gemini → Groq fallback, the revision loop and budget safety net, 400/404/429, CORS, the zero-call recorded run, the concierge, the Cloud Run static mode, graph connectivity, SSE parsing, `.ics`, saved plans, the rule-based fallback (every event kind passes all 5 checks), safety + contingency rules, the readiness score, the stress-test API, form validation, the run sheet, WhatsApp lists, plan diffs and axe-core WCAG 2.1 AA scans with a negative control. Per-suite table: [docs/overview.md](docs/overview.md#testing).
 
 ## Efficiency
 
@@ -154,7 +154,7 @@ npm run dev --prefix client          # UI on :5173
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Server tests + coverage | `npm run coverage --prefix server` | 37 passed · 86% statements, 88% lines, 90% functions (CI fails below 85%) |
+| Server tests + coverage | `npm run coverage --prefix server` | 80 passed · 88% statements, 90% lines, 91% functions (CI fails below 87%) |
 | Client tests + coverage incl. axe-core WCAG 2.1 AA | `npm run coverage --prefix client` | 45 passed · logic 91% statements, 93% lines (CI fails below 88%) |
 | End-to-end on the live site | `npm run test:e2e` | 6 passed, 0 AI calls |
 | Lint: complexity ≤ 12, ≤ 80 lines/function, depth ≤ 3, ≤ 4 params | `npm run lint` | 0 errors, 0 warnings (server + client) |

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.1 (2026-12-09)
+- 43 new server unit tests (125 total); coverage gate raised to 87%.
+- Fix: the rule-based fallback planner could overspend tiny budgets; it now keeps a 5% reserve and fits the limit.
+- Git hooks (secret scan, Prettier, ESLint, conventional commits) and a Prettier check in CI.
+
 ## 1.4.0 (2026-12-09)
 - Server held to stricter limits: complexity ≤ 8, ≤ 30 lines per function, ≤ 200 lines per file, ≤ 3 parameters, plus SonarJS (cognitive complexity ≤ 10). Orchestrator, rule planner, routes and providers split into small units.
 - LinkedIn post linked from the README.

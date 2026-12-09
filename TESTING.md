@@ -4,7 +4,7 @@ Every push runs lint → typecheck → **coverage** → audit → build in [CI](
 
 | Suite | Count | Coverage / result |
 | --- | --- | --- |
-| Server: validators, schemas, agent loop with a fake LLM, Gemini → Groq fallback, edits, stress test, API (supertest) | 37 | 86% statements, 88% lines, 90% functions (CI minimum 85%) |
+| Server: validators, schemas, agent loop with a fake LLM, Gemini → Groq fallback, edits, stress test, API (supertest) | 80 | 88% statements, 90% lines, 91% functions (CI minimum 87%) |
 | Client: graph, SSE, `.ics`, saved plans, form rules, run sheet, WhatsApp, API client, copy text | 45 | `src/lib`: 91% statements, 93% lines, 95% functions (CI minimum 88%) |
 | Accessibility: axe-core WCAG 2.1 AA on the landing screen, brief errors and every plan tab | in the 45 | 0 violations, with a negative control |
 | End-to-end smoke against the live site | 6 | [`tests/e2e`](tests/e2e), 0 AI calls |

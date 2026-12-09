@@ -15,8 +15,8 @@
 | Nesting depth · nested callbacks | ≤ 3 · ≤ 3 | both |
 | Parameters | server ≤ 3 · client ≤ 4 (option objects beyond that) | both |
 | TypeScript | `strict` everywhere | `tsconfig*.json` |
-| Formatting | Prettier, `.editorconfig` | both |
-| Coverage | server ≥ 85%, client logic ≥ 88% | `vitest.config.ts`, `vite.config.ts` |
+| Formatting · hooks | Prettier (checked in CI), `.editorconfig`; [git hooks](.githooks): secret scan + Prettier + ESLint on staged files, conventional commit messages (`npm run hooks`) | both |
+| Coverage | server ≥ 87%, client logic ≥ 88% | `vitest.config.ts`, `vite.config.ts` |
 | Dependencies | `npm audit --omit=dev`: 0 high | [CI](.github/workflows/ci.yml) |
 | Static analysis | CodeQL security-and-quality | [codeql.yml](.github/workflows/codeql.yml) |
 
