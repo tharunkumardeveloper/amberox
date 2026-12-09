@@ -7,7 +7,6 @@ import { BottomSheet, BriefBar, MobileNav, type MobileView } from './components/
 import { PlanView } from './components/PlanView';
 import { SavedPlansDialog } from './components/SavedPlansDialog';
 import { TrioLoop } from './components/TrioLoop';
-import { useAuth } from './hooks/useAuth';
 import { useConcierge } from './hooks/useConcierge';
 import { useMediaQuery } from './hooks/useMediaQuery';
 import { usePlanRun, type PlanRunState } from './hooks/usePlanRun';
@@ -37,7 +36,6 @@ function summarizeRun(state: PlanRunState): string {
 export default function App() {
   const { state, start, startExample, cancel, reset, loadPlan } = usePlanRun();
   const concierge = useConcierge();
-  const auth = useAuth();
   const isDesktop = useMediaQuery('(min-width: 1024px)');
   const [form, setForm] = useState<FormValues>(EMPTY_FORM);
   const [draft, setDraft] = useState('');
@@ -155,10 +153,8 @@ export default function App() {
   const handleSave = async (): Promise<string> => {
     if (!state.result) return 'Nothing to save yet.';
     try {
-      const user = auth.user ?? (await auth.signIn());
-      if (!user) return 'Sign in with Google to save plans.';
-      await savePlan(user.uid, state.result);
-      return 'Saved to My plans ✓';
+      await savePlan(state.result);
+      return 'Saved to My plans on this device ✓';
     } catch {
       return 'Could not save the plan. Please try again.';
     }
@@ -216,7 +212,7 @@ export default function App() {
         cached={Boolean(cached)}
         recorded={state.recorded}
         onRunLive={runRecordedLive}
-        canSave={auth.enabled}
+        canSave
         emailEnabled={Boolean(config?.emailEnabled)}
         onSave={handleSave}
         onEmail={handleEmail}
@@ -248,23 +244,7 @@ export default function App() {
       <div className="aurora" aria-hidden="true">
         <div className="aurora-grid" />
       </div>
-      <Header
-        user={auth.user}
-        authEnabled={auth.enabled}
-        authBusy={auth.busy}
-        onSignIn={() => void auth.signIn()}
-        onSignOut={() => void auth.signOut()}
-        onOpenPlans={() => setPlansOpen(true)}
-        onHome={goHome}
-      />
-      {auth.error ? (
-        <p
-          role="alert"
-          className="no-print mx-4 mt-2 shrink-0 rounded-xl border border-rose-400/40 bg-rose-400/10 p-2.5 text-sm text-rose-200"
-        >
-          {auth.error}
-        </p>
-      ) : null}
+      <Header onOpenPlans={() => setPlansOpen(true)} onHome={goHome} />
       <p className="sr-only" role="status" aria-live="polite">
         {announcement}
       </p>
@@ -285,7 +265,7 @@ export default function App() {
           >
             <div
               key={phase}
-              className={`motion-stage-in print-expand min-h-0 flex-1 p-4 ${phase === 'idle' ? 'thin-scroll overflow-y-auto' : 'flex flex-col'}`}
+              className={`motion-stage-in print-expand min-h-0 flex-1 p-4 ${phase === 'running' || phase === 'error' ? 'flex flex-col' : 'thin-scroll overflow-y-auto'}`}
             >
               {phase === 'idle' ? (
                 <div className="mx-auto max-w-2xl space-y-4">
@@ -369,14 +349,11 @@ export default function App() {
         />
       ) : null}
 
-      {auth.user ? (
-        <SavedPlansDialog
-          open={plansOpen}
-          uid={auth.user.uid}
-          onClose={() => setPlansOpen(false)}
-          onOpenPlan={openSaved}
-        />
-      ) : null}
+      <SavedPlansDialog
+        open={plansOpen}
+        onClose={() => setPlansOpen(false)}
+        onOpenPlan={openSaved}
+      />
     </div>
   );
 }

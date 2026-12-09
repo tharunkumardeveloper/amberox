@@ -139,10 +139,7 @@ export function PlanView({
   ];
 
   return (
-    <section
-      aria-labelledby="plan-title"
-      className="print-expand flex flex-col gap-3 lg:h-full lg:min-h-0"
-    >
+    <section aria-labelledby="plan-title" className="print-expand flex flex-col gap-3">
       {recorded ? <RecordedBanner onRunLive={onRunLive} /> : null}
       <div className="panel print-expand shrink-0 p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -211,7 +208,7 @@ export function PlanView({
             className={ACTION}
             onClick={() => void save()}
             disabled={!canSave || busy === 'save'}
-            title={canSave ? 'Save to your account' : 'Saving not configured'}
+            title="Save to My plans on this device"
           >
             {busy === 'save' ? 'Saving…' : 'Save'}
           </button>
@@ -274,11 +271,11 @@ export function PlanView({
         {toast}
       </p>
 
-      <div className="panel no-print flex min-h-[18rem] flex-col p-2 lg:min-h-0 lg:flex-1">
+      <div className="panel no-print flex flex-col p-2">
         <div
           role="tablist"
           aria-label="Plan sections"
-          className="thin-scroll flex shrink-0 gap-1 overflow-x-auto p-1"
+          className="thin-scroll sticky -top-4 z-10 flex shrink-0 gap-1 overflow-x-auto rounded-xl bg-stone-900 p-1 shadow-lg shadow-black/30"
         >
           {TABS.map((t, i) => {
             const selected = tab === t.id;
@@ -306,7 +303,7 @@ export function PlanView({
                 tabIndex={selected ? 0 : -1}
                 onClick={() => setTab(t.id)}
                 onKeyDown={(e) => onTabKey(e, i)}
-                className={`flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3.5 text-sm font-medium transition-colors lg:min-h-9 ${
+                className={`flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-4 text-[15px] font-semibold transition-colors ${
                   selected
                     ? 'bg-amber-400 text-stone-950'
                     : 'text-stone-300 hover:bg-stone-800 hover:text-stone-100'
@@ -329,7 +326,7 @@ export function PlanView({
           role="tabpanel"
           aria-labelledby={`tab-${tab}`}
           tabIndex={0}
-          className={`motion-stage-in min-h-0 flex-1 p-2 sm:p-3 thin-scroll lg:overflow-y-auto`}
+          className="motion-stage-in p-2 sm:p-3"
           key={tab}
         >
           {tab === 'schedule' ? <ScheduleTab items={plan.schedule} /> : null}
@@ -340,11 +337,7 @@ export function PlanView({
             <ChecklistTab key={planKey} items={plan.checklist} planKey={planKey} />
           ) : null}
           {tab === 'graph' ? (
-            <GraphStage
-              events={events}
-              running={false}
-              className="h-[26rem] lg:h-full lg:min-h-[21rem]"
-            />
+            <GraphStage events={events} running={false} className="h-[26rem] lg:h-[34rem]" />
           ) : null}
           {tab === 'audit' ? (
             <div className="space-y-8">

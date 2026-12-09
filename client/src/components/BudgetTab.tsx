@@ -26,6 +26,9 @@ export function BudgetTab({ items, total, guests }: BudgetTabProps) {
   return (
     <div className="space-y-8">
       <BudgetMeter allocated={allocated} total={total} />
+      <p className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-sm text-amber-100">
+        Costs are AI estimates for planning. Confirm prices with vendors before you book.
+      </p>
       <DonutChart
         slices={items.map((i) => ({ label: i.category, value: i.amount }))}
         centerLabel={formatINR(allocated)}
