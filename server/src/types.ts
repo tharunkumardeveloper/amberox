@@ -55,6 +55,8 @@ export interface PlanResult extends PlanDraft {
   verified: boolean;
   rounds: number;
   model: string;
+  /** 'rules' when the deterministic fallback built the plan (no AI was reachable). */
+  source?: 'ai' | 'rules';
   generatedAt: string;
   durationMs: number;
 }

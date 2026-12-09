@@ -162,6 +162,14 @@ export function PlanView({
           </div>
           <div className="flex flex-col items-end gap-1.5">
             <VerifiedBadge verified={plan.verified} />
+            {plan.source === 'rules' ? (
+              <span
+                className="rounded-full border border-amber-500/60 px-2.5 py-0.5 text-xs text-amber-200"
+                title="The AI models were unavailable, so this plan came from templates. It passed the same 5 checks."
+              >
+                Rule-based planner (no AI)
+              </span>
+            ) : null}
             {cached && !recorded ? (
               <span className="rounded-full border border-stone-700 px-2.5 py-0.5 text-xs text-stone-300">
                 ⚡ Instant replay from cache

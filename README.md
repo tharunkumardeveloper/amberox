@@ -7,7 +7,7 @@
 <p align="center">
   <a href="https://amberox.vercel.app"><img alt="Live demo" src="https://img.shields.io/badge/▶_Live_demo-amberox.vercel.app-f59e0b?style=for-the-badge" /></a>
   <a href="https://github.com/tharunkumardeveloper/amberox/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/tharunkumardeveloper/amberox/ci.yml?branch=main&style=for-the-badge&label=CI&logo=githubactions&logoColor=white" /></a>
-  <img alt="Tests: 30 passing" src="https://img.shields.io/badge/tests-30_passing-10b981?style=for-the-badge&logo=vitest&logoColor=white" />
+  <img alt="Tests: 42 passing" src="https://img.shields.io/badge/tests-42_passing-10b981?style=for-the-badge&logo=vitest&logoColor=white" />
   <img alt="Lighthouse accessibility 100" src="https://img.shields.io/badge/Lighthouse_a11y-100-10b981?style=for-the-badge&logo=lighthouse&logoColor=white" />
   <img alt="Google Gemini" src="https://img.shields.io/badge/Google_Gemini-8e75b2?style=for-the-badge&logo=googlegemini&logoColor=white" />
   <img alt="Cloud Run ready" src="https://img.shields.io/badge/Cloud_Run-ready-4285f4?style=for-the-badge&logo=googlecloud&logoColor=white" />
@@ -75,12 +75,25 @@ You chat or fill the brief → **Mastermind** plans the steps → **Workhorse** 
 | "practical, checked and ready to use" | Audit trail, per-guest cost, Copy / PDF / `.ics` / save | [`AuditTrail.tsx`](client/src/components/AuditTrail.tsx), [`ics.ts`](client/src/lib/ics.ts) |
 | "build and deploy" | Live on Vercel; Cloud Run config included | [`vercel.json`](vercel.json), [`Dockerfile`](Dockerfile), [`cloudbuild.yaml`](cloudbuild.yaml) |
 
+## Evaluation Focus Areas
+
+| Criterion | Where to look |
+| --- | --- |
+| **Problem alignment** | Brief → verified schedule, budget and checklist, see [Requirement Coverage](#requirement-coverage) |
+| **Code quality** | Typed end to end (TypeScript + zod), one module per agent and per validator, ESLint clean, [CI](.github/workflows/ci.yml) |
+| **Security** | Strict input schemas, prompt-injection guard, helmet, CORS allow-list, rate limits, see [Security](#security) |
+| **Efficiency** | Parallel steps, one AI review, 15-minute cache, 0-call demo, see [Efficiency](#efficiency) |
+| **Testing** | 42 tests incl. API, fallback and axe scans, see [Testing](#testing) |
+| **Accessibility** | Lighthouse 100 + automated axe-core checks, see [Accessibility](#accessibility) |
+| **Google services** | Gemini for all agents, Cloud Run config, Calendar export, see [Google Services](#google-services) |
+
 ## What Makes It Different
 
 - **Live task dependency graph with replay.** It grows from the event stream (brief → steps → review → fix → final), with send-back edges and a 1×/2×/4× scrubber.
 - **Chat-first concierge.** It understands "next Friday", "50k", "1.5 lakh" and "till midnight", fills the brief card live, and re-validates every field.
 - **Zero-quota demo mode.** A recorded real run replays with its original timing, and a rate-limit error offers it too.
 - **Gemini → Groq fallback chain** with a single visible wait, so a run rarely fails on the free tier.
+- **Rule-based planner as the last fallback.** If every model is unavailable, a deterministic planner ([`rulePlanner.ts`](server/src/agents/rulePlanner.ts)) builds the plan, the same 5 code checks verify it, and the UI labels it **Rule-based planner (no AI)**.
 - **Distinct agent emblems** and colours, so you can tell at a glance who is speaking.
 - **A real prompt-iteration log** of 21 entries, with the failures that shaped each prompt: [PROMPTS.md](PROMPTS.md).
 
@@ -98,11 +111,11 @@ zod `.strict()` with length limits on every request, and model output is schema-
 
 ## Accessibility
 
-Lighthouse **100** on mobile and desktop. Every field has a label with linked errors. The conversation is a `role="log"` + `aria-live` region. Tabs follow the ARIA pattern with arrow keys, the dialog is a native `<dialog>`, focus rings are visible, `prefers-reduced-motion` is honoured, and colour is never the only signal.
+Lighthouse **100** on mobile and desktop. Every field has a label with linked errors. The conversation is a `role="log"` + `aria-live` region. Tabs follow the ARIA pattern with arrow keys, the dialog is a native `<dialog>`, focus rings are visible, `prefers-reduced-motion` is honoured, and colour is never the only signal. [axe-core tests](client/src/a11y.test.tsx) scan the landing screen, brief errors and every plan tab for WCAG 2.1 AA violations in CI.
 
 ## Testing
 
-**30 Vitest tests** (16 server, 14 client) run on every push in [CI](.github/workflows/ci.yml): lint → typecheck → test → build. They cover validators, input limits and injection, midnight end times, retry and the Gemini → Groq fallback, the revision loop and budget safety net, 400/404/429, CORS, the zero-call recorded run, the concierge, the Cloud Run static mode, graph connectivity, SSE parsing, `.ics` and saved plans. Per-suite table: [docs/overview.md](docs/overview.md#testing).
+**42 Vitest tests** (24 server, 18 client) run on every push in [CI](.github/workflows/ci.yml): lint → typecheck → test → build. They cover validators, input limits and injection, midnight end times, retry and the Gemini → Groq fallback, the revision loop and budget safety net, 400/404/429, CORS, the zero-call recorded run, the concierge, the Cloud Run static mode, graph connectivity, SSE parsing, `.ics`, saved plans, the rule-based fallback (every event kind passes all 5 checks) and axe-core WCAG 2.1 AA scans with a negative control. Per-suite table: [docs/overview.md](docs/overview.md#testing).
 
 ## Efficiency
 

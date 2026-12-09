@@ -4,6 +4,7 @@ import path from 'node:path';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
+import { LlmError } from '../src/lib/llm.js';
 import { fakeLlm, TODAY } from './helpers.js';
 
 const config = { allowedOrigins: ['https://amberox.vercel.app'] };
@@ -73,6 +74,26 @@ describe('HTTP API', () => {
     }
     expect(statuses.slice(0, 12).every((s) => s === 400)).toBe(true);
     expect(statuses[12]).toBe(429);
+  });
+
+  it('falls back to the labelled rule-based planner when every model is unavailable', async () => {
+    const down = fakeLlm(() => {
+      throw new LlmError('All models rate-limited', true);
+    });
+    const app = createApp({ config, llm: down, today: () => TODAY });
+    const res = await request(app)
+      .post('/api/plan')
+      .send({ eventType: 'Python workshop', date: '2027-01-20', budget: 60000, guests: 40 });
+    expect(res.status).toBe(200);
+    const events = res.text
+      .split('\n')
+      .filter((l) => l.startsWith('data: '))
+      .map((l) => JSON.parse(l.slice(6)));
+    expect(events.some((e) => e.type === 'run_failed')).toBe(false);
+    const done = events.find((e) => e.type === 'run_completed');
+    expect(done.result.source).toBe('rules');
+    expect(done.result.verified).toBe(true);
+    expect(done.message).toContain('rule-based planner');
   });
 
   it('single-container mode (Cloud Run) serves the client shell with SPA fallback, API stays JSON', async () => {

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { completionMessage, runPlanner } from '../agents/orchestrator.js';
+import { buildRulePlan } from '../agents/rulePlanner.js';
 import { AgentOutputError } from '../lib/agentJson.js';
 import { cacheKey, TtlCache } from '../lib/cache.js';
 import { inr } from '../lib/format.js';
@@ -143,7 +144,18 @@ export function createPlanRouter({ llm, today, replayDelayMs = 120 }: PlanRouteD
       emit({ type: 'run_completed', agent: 'system', result, message: completionMessage(result) });
       cache.set(key, events);
     } catch (error) {
-      if (!controller.signal.aborted) {
+      if (!controller.signal.aborted && error instanceof LlmError) {
+        // Every model unavailable: fall back to the deterministic planner, which is
+        // checked by the same 5 validators and labelled as rule-based in the UI.
+        console.error('[plan] AI unavailable, using rule-based planner:', error.message);
+        const result = buildRulePlan(input, day, startedAt);
+        emit({
+          type: 'run_completed',
+          agent: 'system',
+          result,
+          message: `AI agents unavailable; ${completionMessage(result)} (rule-based planner)`,
+        });
+      } else if (!controller.signal.aborted) {
         console.error('[plan] run failed:', (error as Error).message);
         emit({
           type: 'run_failed',

@@ -96,6 +96,8 @@ export interface PlanResult {
   verified: boolean;
   rounds: number;
   model: string;
+  /** 'rules' when the server's rule-based fallback built the plan (no AI reachable). */
+  source?: 'ai' | 'rules';
   generatedAt: string;
   durationMs: number;
 }
