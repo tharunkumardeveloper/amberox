@@ -9,7 +9,7 @@ function main() {
     { geminiApiKey: config.geminiApiKey, groqApiKey: config.groqApiKey },
     config.models,
   );
-  const app = createApp({ config, llm });
+  const app = createApp({ config, llm, staticDir: process.env.STATIC_DIR || undefined });
   app.listen(config.port, () => {
     console.info(
       `Amberox API listening on :${config.port} (models ${llm.model}, CORS ${config.allowedOrigins.join(', ')})`,

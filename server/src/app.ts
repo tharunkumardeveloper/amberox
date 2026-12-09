@@ -1,3 +1,4 @@
+import path from 'node:path';
 import cors from 'cors';
 import express, { type ErrorRequestHandler } from 'express';
 import { rateLimit } from 'express-rate-limit';
@@ -16,6 +17,8 @@ export interface AppDeps {
   today?: () => string;
   replayDelayMs?: number;
   fetchImpl?: typeof fetch;
+  /** Built client to serve (single-container deploys such as Cloud Run). Vercel serves it from the CDN instead. */
+  staticDir?: string;
 }
 
 /**
@@ -23,9 +26,16 @@ export interface AppDeps {
  * Security: helmet headers, CORS restricted to FRONTEND_URL, a small JSON body
  * limit, global + per-route rate limits, and JSON errors that never leak stacks.
  */
-export function createApp({ config, llm, today = todayIso, replayDelayMs, fetchImpl }: AppDeps) {
+export function createApp({
+  config,
+  llm,
+  today = todayIso,
+  replayDelayMs,
+  fetchImpl,
+  staticDir,
+}: AppDeps) {
   const app = express();
-  app.set('trust proxy', 1); // Vercel's proxy terminates TLS in front of us.
+  app.set('trust proxy', 1); // Vercel's / Cloud Run's proxy terminates TLS in front of us.
   app.use(helmet());
   app.use(
     cors({
@@ -62,6 +72,14 @@ export function createApp({ config, llm, today = todayIso, replayDelayMs, fetchI
   );
   app.use('/api', createIntakeRouter({ llm, today }));
   app.use('/api', express.json({ limit: '8kb' }), createPlanRouter({ llm, today, replayDelayMs }));
+
+  if (staticDir) {
+    app.use(express.static(staticDir, { index: false, maxAge: '1h' }));
+    // SPA fallback: any other GET outside /api gets the app shell.
+    app.get(/^\/(?!api\/).*/, (_req, res) => {
+      res.sendFile(path.resolve(staticDir, 'index.html'));
+    });
+  }
 
   app.use((_req, res) => {
     res.status(404).json({ error: 'Not found' });

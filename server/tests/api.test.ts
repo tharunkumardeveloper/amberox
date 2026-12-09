@@ -1,3 +1,6 @@
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
@@ -70,5 +73,18 @@ describe('HTTP API', () => {
     }
     expect(statuses.slice(0, 12).every((s) => s === 400)).toBe(true);
     expect(statuses[12]).toBe(429);
+  });
+
+  it('single-container mode (Cloud Run) serves the client shell with SPA fallback, API stays JSON', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'amberox-static-'));
+    writeFileSync(path.join(dir, 'index.html'), '<!doctype html><title>Amberox</title>');
+    const app = createApp({ config, llm: noLlm, today: () => TODAY, staticDir: dir });
+
+    expect((await request(app).get('/')).text).toContain('<title>Amberox</title>');
+    expect((await request(app).get('/plans/anything')).text).toContain('<title>Amberox</title>');
+    expect((await request(app).get('/api/health')).body.status).toBe('ok');
+    const missing = await request(app).get('/api/nope');
+    expect(missing.status).toBe(404);
+    expect(missing.body.error).toBe('Not found');
   });
 });

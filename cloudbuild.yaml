@@ -1,0 +1,29 @@
+# Build and deploy Amberox to Google Cloud Run (Mumbai region).
+#   gcloud builds submit --config cloudbuild.yaml
+# One-time: gcloud artifacts repositories create amberox --repository-format=docker --location=asia-south1
+# Secrets come from Secret Manager (never baked into the image):
+#   echo -n "$GEMINI_API_KEY" | gcloud secrets create GEMINI_API_KEY --data-file=-
+#   echo -n "$GROQ_API_KEY"   | gcloud secrets create GROQ_API_KEY --data-file=-
+substitutions:
+  _REGION: asia-south1
+  _SERVICE: amberox
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ['build', '-t', '$_REGION-docker.pkg.dev/$PROJECT_ID/amberox/$_SERVICE:$BUILD_ID', '.']
+  - name: gcr.io/cloud-builders/docker
+    args: ['push', '$_REGION-docker.pkg.dev/$PROJECT_ID/amberox/$_SERVICE:$BUILD_ID']
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - $_SERVICE
+      - --image=$_REGION-docker.pkg.dev/$PROJECT_ID/amberox/$_SERVICE:$BUILD_ID
+      - --region=$_REGION
+      - --allow-unauthenticated
+      - --port=8080
+      - --timeout=300
+      - --memory=512Mi
+      - --set-secrets=GEMINI_API_KEY=GEMINI_API_KEY:latest,GROQ_API_KEY=GROQ_API_KEY:latest
+images:
+  - $_REGION-docker.pkg.dev/$PROJECT_ID/amberox/$_SERVICE:$BUILD_ID
