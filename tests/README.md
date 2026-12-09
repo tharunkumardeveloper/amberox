@@ -7,7 +7,7 @@ Every suite runs in [CI](../.github/workflows/ci.yml) on each push (lint → typ
 | Unit: validators, schemas, readiness, stress, rule planner | [`server/tests/`](../server/tests) | 37 server tests | `npm test --prefix server` |
 | Agent loop + fallback (fake LLM): retry, Gemini → Groq, revision rounds, safety net, edits | [`server/tests/agents.test.ts`](../server/tests/agents.test.ts), [`edit.test.ts`](../server/tests/edit.test.ts) | in the 37 | same |
 | API / integration (supertest): 400 / 429 / 503, CORS, helmet, 0-call recorded run | [`server/tests/api.test.ts`](../server/tests/api.test.ts), [`quality.test.ts`](../server/tests/quality.test.ts) | in the 37 | same |
-| Client logic: graph, SSE, `.ics`, saved plans, form rules, run sheet, WhatsApp, diffs | [`client/src/lib/*.test.ts`](../client/src/lib) | 37 client tests | `npm test --prefix client` |
+| Client logic: graph, SSE, `.ics`, saved plans, form rules, run sheet, WhatsApp, diffs, API client | [`client/src/lib/*.test.ts`](../client/src/lib) | 45 client tests | `npm run coverage --prefix client` |
 | Accessibility: axe-core WCAG 2.1 AA on every screen and plan tab | [`client/src/a11y.test.tsx`](../client/src/a11y.test.tsx) | in the 37 | same |
 | End-to-end smoke against the live site (0 AI calls) | [`tests/e2e/smoke.test.mjs`](e2e/smoke.test.mjs) | 6 | `node --test tests/e2e/smoke.test.mjs` |
 | Benchmark: single AI vs trio on real models | [`server/scripts/benchmark.mjs`](../server/scripts/benchmark.mjs) | 6 briefs | see [docs/benchmark.md](../docs/benchmark.md) |

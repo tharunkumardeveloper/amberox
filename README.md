@@ -7,7 +7,7 @@
 <p align="center">
   <a href="https://amberox.vercel.app"><img alt="Live demo" src="https://img.shields.io/badge/▶_Live_demo-amberox.vercel.app-f59e0b?style=for-the-badge" /></a>
   <a href="https://github.com/tharunkumardeveloper/amberox/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/tharunkumardeveloper/amberox/ci.yml?branch=main&style=for-the-badge&label=CI&logo=githubactions&logoColor=white" /></a>
-  <img alt="Tests: 74 passing" src="https://img.shields.io/badge/tests-74_passing-10b981?style=for-the-badge&logo=vitest&logoColor=white" />
+  <img alt="Tests: 82 passing" src="https://img.shields.io/badge/tests-82_passing-10b981?style=for-the-badge&logo=vitest&logoColor=white" />
   <img alt="Lighthouse accessibility 100" src="https://img.shields.io/badge/Lighthouse_a11y-100-10b981?style=for-the-badge&logo=lighthouse&logoColor=white" />
   <img alt="Google Gemini" src="https://img.shields.io/badge/Google_Gemini-8e75b2?style=for-the-badge&logo=googlegemini&logoColor=white" />
   <img alt="Cloud Run ready" src="https://img.shields.io/badge/Cloud_Run-ready-4285f4?style=for-the-badge&logo=googlecloud&logoColor=white" />
@@ -77,13 +77,15 @@ You chat or fill the brief → **Mastermind** plans the steps → **Workhorse** 
 
 ## Evaluation Focus Areas
 
+One evidence file per judged area, with measured numbers: [Code quality](CODE_QUALITY.md) · [Security](SECURITY.md) · [Efficiency](EFFICIENCY.md) · [Testing](TESTING.md) · [Accessibility](ACCESSIBILITY.md) · [Problem alignment](PROBLEM_ALIGNMENT.md).
+
 | Criterion | Where to look |
 | --- | --- |
 | **Problem alignment** | Brief → verified schedule, budget and checklist, see [Requirement Coverage](#requirement-coverage) |
 | **Code quality** | Typed end to end (TypeScript + zod), one module per agent and per validator. ESLint enforces **complexity ≤ 12, ≤ 80 lines per function, depth ≤ 3, ≤ 4 params** on server *and* client, all clean in [CI](.github/workflows/ci.yml) |
 | **Security** | Strict input schemas, prompt-injection guard, helmet, CORS allow-list, rate limits, see [Security](#security) |
 | **Efficiency** | Parallel steps, one AI review, 15-minute cache, 0-call demo, see [Efficiency](#efficiency) |
-| **Testing** | 74 tests incl. API, fallback, stress test and axe scans, plus a [single AI vs trio benchmark](docs/benchmark.md), see [Testing](#testing) |
+| **Testing** | 82 tests incl. API, fallback, stress test and axe scans, plus a [single AI vs trio benchmark](docs/benchmark.md), see [Testing](#testing) |
 | **Accessibility** | Lighthouse 100 + automated axe-core checks, see [Accessibility](#accessibility) |
 | **Google services** | Gemini for all agents, Cloud Run config, Calendar export, see [Google Services](#google-services) |
 
@@ -123,11 +125,11 @@ Lighthouse **100** on mobile and desktop. Every field has a label with linked er
 
 ## Testing
 
-**74 Vitest tests** (37 server, 37 client) run on every push in [CI](.github/workflows/ci.yml): lint → typecheck → test → build. They cover validators, input limits and injection, midnight end times, retry and the Gemini → Groq fallback, the revision loop and budget safety net, 400/404/429, CORS, the zero-call recorded run, the concierge, the Cloud Run static mode, graph connectivity, SSE parsing, `.ics`, saved plans, the rule-based fallback (every event kind passes all 5 checks), safety + contingency rules, the readiness score, the stress-test API, form validation, the run sheet, WhatsApp lists, plan diffs and axe-core WCAG 2.1 AA scans with a negative control. Per-suite table: [docs/overview.md](docs/overview.md#testing).
+**82 Vitest tests** (37 server, 45 client) run on every push in [CI](.github/workflows/ci.yml): lint → typecheck → test → build. They cover validators, input limits and injection, midnight end times, retry and the Gemini → Groq fallback, the revision loop and budget safety net, 400/404/429, CORS, the zero-call recorded run, the concierge, the Cloud Run static mode, graph connectivity, SSE parsing, `.ics`, saved plans, the rule-based fallback (every event kind passes all 5 checks), safety + contingency rules, the readiness score, the stress-test API, form validation, the run sheet, WhatsApp lists, plan diffs and axe-core WCAG 2.1 AA scans with a negative control. Per-suite table: [docs/overview.md](docs/overview.md#testing).
 
 ## Efficiency
 
-Flash-Lite drafts and Flash only thinks. Independent steps run in parallel, the AI review runs once (later rounds are checked by code), identical requests replay from a 15-minute cache, and the demo uses 0 calls. Lighthouse performance is **100 desktop / 99 mobile**, and the main JS is about 98 kB gzip.
+Flash-Lite drafts and Flash only thinks. Independent steps run in parallel, the AI review runs once (later rounds are checked by code), identical requests replay from a 15-minute cache, and the demo uses 0 calls. Lighthouse performance is **100 desktop / 99 mobile**, and the main JS is about 104 kB gzip.
 
 ## Run Locally
 
@@ -152,10 +154,11 @@ npm run dev --prefix client          # UI on :5173
 | Check | Command | Result |
 | --- | --- | --- |
 | Server tests + coverage | `npm run coverage --prefix server` | 37 passed · 86% statements, 88% lines, 90% functions (CI fails below 85%) |
-| Client tests incl. axe-core WCAG 2.1 AA | `npm test --prefix client` | 37 passed |
+| Client tests + coverage incl. axe-core WCAG 2.1 AA | `npm run coverage --prefix client` | 45 passed · logic 91% statements, 93% lines (CI fails below 88%) |
 | End-to-end on the live site | `npm run test:e2e` | 6 passed, 0 AI calls |
 | Lint: complexity ≤ 12, ≤ 80 lines/function, depth ≤ 3, ≤ 4 params | `npm run lint` | 0 errors, 0 warnings (server + client) |
 | Strict TypeScript | `npm run typecheck --prefix server` | 0 errors |
+| Dependencies · static analysis | `npm audit --omit=dev` · [CodeQL](.github/workflows/codeql.yml) | 0 vulnerabilities (server + client) · runs on every push |
 | Live run on 20 varied events | [tests/README.md](tests/README.md) | 20 / 20 Verified, readiness 91–100 |
 | Single AI vs trio | [docs/benchmark.md](docs/benchmark.md) | 1 / 6 vs 6 / 6 Verified |
 
@@ -180,5 +183,6 @@ _The logo was prepared before the event; all code was written during the event w
 | [`api/`](api), [`vercel.json`](vercel.json) | Vercel deployment; [`Dockerfile`](Dockerfile) + [`cloudbuild.yaml`](cloudbuild.yaml) for Cloud Run |
 | [`docs/`](docs) | [Overview](docs/overview.md), [benchmark](docs/benchmark.md), [master prompt](docs/master-prompt.md) |
 | [`SPEC.md`](SPEC.md), [`AGENTS.md`](AGENTS.md) | What the product must do; how the three agents and contributors work |
+| Evidence per judged area | [CODE_QUALITY](CODE_QUALITY.md) · [SECURITY](SECURITY.md) · [EFFICIENCY](EFFICIENCY.md) · [TESTING](TESTING.md) · [ACCESSIBILITY](ACCESSIBILITY.md) · [PROBLEM_ALIGNMENT](PROBLEM_ALIGNMENT.md) · [CHANGELOG](CHANGELOG.md) |
 
 The full master prompt used to build Amberox is in [docs/master-prompt.md](docs/master-prompt.md); every iteration is logged in [PROMPTS.md](PROMPTS.md).

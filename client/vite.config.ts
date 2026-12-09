@@ -22,5 +22,11 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
+    coverage: {
+      provider: 'v8',
+      // The pure logic (rules, parsing, API client); UI is covered by the axe + e2e suites.
+      include: ['src/lib/**'],
+      thresholds: { statements: 88, lines: 88, functions: 90, branches: 70 },
+    },
   },
 });
