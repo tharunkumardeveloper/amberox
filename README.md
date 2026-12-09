@@ -41,27 +41,13 @@
 ## How the Solution Works
 
 ```mermaid
-flowchart TD
-    U([You: chat or type the brief]) --> C["Concierge (Groq)<br/>chat → brief fields"]
-    C --> V0{"zod: every field valid?"}
-    V0 -- "invalid field dropped, user asked again" --> C
-    V0 -- "brief ready" --> M["MASTERMIND (Gemini Flash)<br/>steps + dependsOn + assignedTo"]
-    M --> G{"Graph validator<br/>no cycles · valid refs · full coverage"}
-    G -- "invalid: retry once with the exact error" --> M
-    G -- "valid" --> W["WORKHORSE (Gemini Flash-Lite)<br/>schedule · budget · checklist<br/>(independent steps in parallel)"]
-    W --> D["DEVIL'S ADVOCATE<br/>5 code validators + AI risk review"]
-    D --> P{"All checks pass?"}
-    P -- "no (≤ 2 rounds): exact findings" --> F["Workhorse fixes only<br/>the failing sections"] --> D
-    P -- "yes" --> OK(["Plan · Verified ✓ + audit trail"])
-    P -- "no, rounds used" --> S["Code safety net"] --> R(["Plan with open issues shown"])
-
-    classDef agent fill:#3b2a07,stroke:#f59e0b,color:#fde68a
-    classDef code fill:#0f2a24,stroke:#10b981,color:#a7f3d0
-    class M,W,C,D agent
-    class G,V0,P,S code
+flowchart LR
+    B(["Brief"]) --> M["Mastermind<br/>step graph"] --> W["Workhorse<br/>drafts the plan"] --> D{"Devil's Advocate<br/>5 code checks"}
+    D -- "fails: exact findings (≤ 2 rounds)" --> W
+    D -- "all pass" --> V(["Verified ✓ plan"])
 ```
 
-**Stack:** React 19 + Vite + Tailwind 4 + React Flow (client); Express 5 + zod 4 + `@google/genai` (API). Both run in **one Vercel project**: a static SPA plus the Express app as a Node.js Vercel Function on the same origin (`/api/*`). The finished plan offers schedule timeline, budget meter and donut with per-guest cost, a tickable checklist, the audit trail and the task graph with replay. It can be exported via Copy, Print / PDF and `.ics` (Google Calendar), or saved to **My plans** on the device.
+You chat or fill the brief → **Mastermind** plans the steps → **Workhorse** drafts them in parallel → **Devil's Advocate** checks them in code and sends failures back → the plan is **Verified ✓** only when every check passes. The run streams live over SSE, and everything is one Vercel project: React SPA + Express API on the same origin.
 
 ## Assumptions Made
 
