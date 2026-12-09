@@ -39,10 +39,15 @@ export function formToDraft(values: FormValues): BriefDraft {
   const city = text(values.city, LIMITS.cityMax);
   if (city) draft.city = city;
   if (TIME.test(values.startTime)) draft.startTime = values.startTime;
-  if (TIME.test(values.endTime)) draft.endTime = values.endTime;
+  if (TIME.test(values.endTime)) draft.endTime = endOfDay(values.endTime);
   const notes = text(values.notes, LIMITS.notesMax);
   if (notes) draft.notes = notes;
   return draft;
+}
+
+/** Single-day events: an end time of midnight means the end of that day (23:59). */
+export function endOfDay(time: string): string {
+  return time === '00:00' || time === '24:00' ? '23:59' : time;
 }
 
 /** Merges the concierge's draft into the form; fields it did not mention are kept. */
@@ -51,7 +56,8 @@ export function mergeDraft(values: FormValues, draft: BriefDraft): FormValues {
   for (const key of Object.keys(next) as BriefField[]) {
     const value = draft[key];
     if (value !== undefined && value !== null && String(value).trim() !== '') {
-      next[key] = String(value).slice(0, key === 'notes' ? LIMITS.notesMax : 120);
+      const text = String(value).slice(0, key === 'notes' ? LIMITS.notesMax : 120);
+      next[key] = key === 'endTime' ? endOfDay(text) : text;
     }
   }
   return next;

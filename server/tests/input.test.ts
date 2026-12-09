@@ -29,6 +29,9 @@ describe('event input schema', () => {
     expect(fieldErrors({ ...valid, guests: 0 }).guests).toBeDefined();
     expect(fieldErrors({ ...valid, guests: 5001 }).guests).toBeDefined();
     expect(fieldErrors({ ...valid, date: '2026-12-08' }).date?.[0]).toMatch(/today or later/);
+    // "Until 12 at night" means the end of the same day, not 00:00 before the start.
+    expect(schema.parse({ ...valid, startTime: '19:00', endTime: '00:00' }).endTime).toBe('23:59');
+    expect(schema.parse({ ...valid, startTime: '19:00', endTime: '24:00' }).endTime).toBe('23:59');
     expect(fieldErrors({ ...valid, eventType: 'x'.repeat(81) }).eventType).toBeDefined();
     expect(fieldErrors({ ...valid, notes: 'y'.repeat(301) }).notes).toBeDefined();
     expect(fieldErrors({ ...valid, startTime: '18:00', endTime: '09:00' }).endTime).toBeDefined();

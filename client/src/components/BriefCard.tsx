@@ -5,7 +5,13 @@
  *   the trio can only be assembled once the brief is valid.
  */
 import { useId, type FormEvent, type ReactNode } from 'react';
-import { describeField, FIELD_LABEL, filledRequired, REQUIRED_FIELDS } from '../lib/brief';
+import {
+  describeField,
+  endOfDay,
+  FIELD_LABEL,
+  filledRequired,
+  REQUIRED_FIELDS,
+} from '../lib/brief';
 import { LIMITS, validateForm, type FieldErrors, type FormValues } from '../lib/example';
 import { formatDate, todayIst } from '../lib/format';
 import type { BriefField, EventInput } from '../types';
@@ -256,7 +262,7 @@ export function BriefCard({
               {...props}
               type="time"
               value={values.endTime}
-              onChange={(e) => set('endTime')(e.target.value)}
+              onChange={(e) => set('endTime')(endOfDay(e.target.value))}
             />
           )}
         </Field>

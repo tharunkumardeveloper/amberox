@@ -12,6 +12,14 @@ export const INPUT_LIMITS = {
 } as const;
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/**
+ * Events are single-day, so an end time of midnight ("00:00" or "24:00", e.g.
+ * "until 12 at night") means the end of that day, not its start.
+ */
+export function endOfDay(value: unknown): unknown {
+  return value === '00:00' || value === '24:00' ? '23:59' : value;
+}
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 // ASCII control characters except tab, newline and carriage return.
 // eslint-disable-next-line no-control-regex -- stripping control characters is the point
@@ -57,7 +65,7 @@ export function makeEventInputSchema(today: () => string = todayIso) {
         .max(INPUT_LIMITS.guestsMax, `At most ${INPUT_LIMITS.guestsMax} guests`),
       city: text(INPUT_LIMITS.cityMax).optional(),
       startTime: z.string().regex(TIME_RE, 'Use HH:MM (24h)').optional(),
-      endTime: z.string().regex(TIME_RE, 'Use HH:MM (24h)').optional(),
+      endTime: z.preprocess(endOfDay, z.string().regex(TIME_RE, 'Use HH:MM (24h)')).optional(),
       notes: text(INPUT_LIMITS.notesMax).optional(),
     })
     .strict()
