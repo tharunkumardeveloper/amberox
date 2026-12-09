@@ -21,6 +21,8 @@ export interface LlmRequest {
   signal?: AbortSignal;
   /** Receives user-facing notices (e.g. "waiting for rate limit"). */
   notify?: (message: string) => void;
+  /** Receives the model and token count of each successful call (run receipt). */
+  onUsage?: (usage: { model: string; tokens: number }) => void;
 }
 
 /**
@@ -92,6 +94,42 @@ const sleep = (ms: number, signal?: AbortSignal) =>
 const label = (model: string) =>
   model.startsWith(GROQ_PREFIX) ? `Groq ${model.slice(GROQ_PREFIX.length)}` : model;
 
+interface ChainAttempt {
+  text?: string;
+  error?: unknown;
+  rateLimited: boolean;
+}
+
+/** Tells the user when a rate-limited step moves on to a Groq model. */
+function announceSwitch(chain: string[], index: number, request: LlmRequest) {
+  const model = chain[index];
+  if (!model.startsWith(GROQ_PREFIX)) return;
+  const previous = chain[index - 1];
+  const busy = previous.startsWith(GROQ_PREFIX) ? label(previous) : 'Gemini';
+  request.notify?.(`${busy} is busy, so this step is switching to ${label(model)}…`);
+}
+
+/** Tries each model in the chain once, in order; returns the first answer. */
+async function tryChain(
+  call: ModelCall,
+  chain: string[],
+  request: LlmRequest,
+): Promise<ChainAttempt> {
+  let rateLimited = false;
+  let error: unknown;
+  for (const [index, model] of chain.entries()) {
+    if (request.signal?.aborted) throw new LlmError('Request aborted');
+    if (index > 0 && rateLimited) announceSwitch(chain, index, request);
+    try {
+      return { text: await call(model, request), rateLimited };
+    } catch (caught) {
+      error = caught;
+      rateLimited ||= isRateLimit(caught);
+    }
+  }
+  return { error, rateLimited };
+}
+
 /**
  * Wraps a raw model call with a model chain: the tier's preferred model first,
  * then the fallbacks (each model has its own free-tier quota). If every model
@@ -110,33 +148,18 @@ export function withModelFallback(
     model: hasGroq ? `${base} (Groq fallback)` : base,
     async generateJson(request) {
       const chain = chainFor(request.tier ?? 'reasoning');
-      let lastError: unknown;
-      for (let pass = 0; pass < 2; pass++) {
-        let rateLimited = false;
-        for (const [index, model] of chain.entries()) {
-          if (request.signal?.aborted) throw new LlmError('Request aborted');
-          if (index > 0 && rateLimited && model.startsWith(GROQ_PREFIX)) {
-            const busy = chain[index - 1].startsWith(GROQ_PREFIX)
-              ? label(chain[index - 1])
-              : 'Gemini';
-            request.notify?.(`${busy} is busy, so this step is switching to ${label(model)}…`);
-          }
-          try {
-            return await call(model, request);
-          } catch (error) {
-            lastError = error;
-            rateLimited ||= isRateLimit(error);
-          }
-        }
-        if (!rateLimited || pass === 1) break;
-        const delay = retryDelayMs(lastError);
+      let attempt = await tryChain(call, chain, request);
+      if (attempt.text === undefined && attempt.rateLimited) {
+        const delay = retryDelayMs(attempt.error);
         request.notify?.(
           `AI free-tier limit reached; the trio is waiting ${Math.round(delay / 1000)}s before continuing…`,
         );
         await wait(delay, request.signal);
+        attempt = await tryChain(call, chain, request);
       }
-      const message = String((lastError as Error)?.message ?? lastError);
-      throw new LlmError(`Model request failed: ${message}`, isRateLimit(lastError));
+      if (attempt.text !== undefined) return attempt.text;
+      const message = String((attempt.error as Error)?.message ?? attempt.error);
+      throw new LlmError(`Model request failed: ${message}`, isRateLimit(attempt.error));
     },
   };
 }
@@ -149,7 +172,7 @@ function timeoutSignal(signal?: AbortSignal): AbortSignal {
 /** Gemini call via the official SDK: JSON mode + response schema + low thinking level. */
 function geminiCall(apiKey: string): ModelCall {
   const ai = new GoogleGenAI({ apiKey });
-  return async (model, { system, prompt, jsonSchema, temperature = 0.4, signal }) => {
+  return async (model, { system, prompt, jsonSchema, temperature = 0.4, signal, onUsage }) => {
     const response = await ai.models.generateContent({
       model,
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
@@ -164,13 +187,14 @@ function geminiCall(apiKey: string): ModelCall {
       },
     });
     if (!response.text) throw new Error('Empty response from model');
+    onUsage?.({ model, tokens: response.usageMetadata?.totalTokenCount ?? 0 });
     return response.text;
   };
 }
 
 /** Groq call (OpenAI-compatible REST) with a JSON-schema response format. */
 function groqCall(apiKey: string, fetchImpl: typeof fetch = fetch): ModelCall {
-  return async (model, { system, prompt, jsonSchema, temperature = 0.4, signal }) => {
+  return async (model, { system, prompt, jsonSchema, temperature = 0.4, signal, onUsage }) => {
     const response = await fetchImpl('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
@@ -193,9 +217,13 @@ function groqCall(apiKey: string, fetchImpl: typeof fetch = fetch): ModelCall {
     if (!response.ok) {
       throw new Error(`Groq ${response.status}: ${(await response.text()).slice(0, 300)}`);
     }
-    const data = (await response.json()) as { choices?: { message?: { content?: string } }[] };
+    const data = (await response.json()) as {
+      choices?: { message?: { content?: string } }[];
+      usage?: { total_tokens?: number };
+    };
     const text = data.choices?.[0]?.message?.content;
     if (!text) throw new Error('Empty response from Groq');
+    onUsage?.({ model: label(model), tokens: data.usage?.total_tokens ?? 0 });
     return text;
   };
 }

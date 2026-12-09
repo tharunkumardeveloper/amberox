@@ -8,22 +8,22 @@ import { validateGraph } from './graph.js';
 import { validatePerGuest } from './perGuest.js';
 import { DEFAULT_WINDOW, validateSchedule } from './schedule.js';
 
-export { budgetTotal, validateBudget } from './budget.js';
-export { essentialsFor, validateChecklist } from './checklist.js';
+export { budgetTotal, CONTINGENCY_MIN, isReserve, reserveTotal, validateBudget } from './budget.js';
+export { essentialsFor, isOutdoor, LARGE_EVENT_GUESTS, validateChecklist } from './checklist.js';
 export { validateGraph } from './graph.js';
 export { PER_GUEST_LIMITS, validatePerGuest } from './perGuest.js';
 export { DEFAULT_WINDOW, sortSchedule, validateSchedule } from './schedule.js';
 
 export const CHECK_LABELS: Record<CheckName, string> = {
   graph: 'Task graph has no cycles',
-  budget: 'Budget stays within total',
+  budget: 'Budget fits, with a reserve',
   schedule: 'Schedule has no clashes',
   perGuest: 'Per-guest costs are plausible',
   checklist: 'Checklist covers essentials',
 };
 
 /**
- * Runs all five deterministic checks. A check passes when it has no
+ * Runs the five deterministic checks. A check passes when it has no
  * error-severity issues; warnings are reported but never block "Verified".
  */
 export function runAllChecks(
@@ -41,7 +41,12 @@ export function runAllChecks(
     budget: validateBudget(draft.budget, input.budget),
     schedule: validateSchedule(draft.schedule, window),
     perGuest: validatePerGuest(draft.budget, input.guests, input.budget),
-    checklist: validateChecklist(draft.checklist, input.eventType, daysBetween(today, input.date)),
+    checklist: validateChecklist(draft.checklist, {
+      eventType: input.eventType,
+      daysUntilEvent: daysBetween(today, input.date),
+      guests: input.guests,
+      notes: input.notes,
+    }),
   };
   return (Object.keys(byCheck) as CheckName[]).map((check) => ({
     check,

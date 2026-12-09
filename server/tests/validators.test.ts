@@ -98,8 +98,7 @@ describe('validators', () => {
         { task: 'Book the venue', due: 'T-30d', priority: 'high' },
         { task: 'Order lunch', due: 'T-5d', priority: 'high' },
       ],
-      'AI workshop',
-      10, // event is 10 days away, so T-30d is impossible
+      { eventType: 'AI workshop', daysUntilEvent: 10 }, // T-30d is impossible
     );
     const messages = issues.map((i) => i.message).join(' ');
     expect(messages).toContain('invitations / registration');
@@ -113,5 +112,45 @@ describe('validators', () => {
       TODAY,
     );
     expect(all.every((c) => c.passed)).toBe(true);
+  });
+
+  it('checklist: adds safety essentials by scale and setting (first aid, crowd, rain plan)', () => {
+    const tasks = [
+      { task: 'Book the lawn venue', due: 'T-20d', priority: 'high' as const },
+      { task: 'Order dinner buffet', due: 'T-7d', priority: 'high' as const },
+      { task: 'Send invitations', due: 'T-15d', priority: 'high' as const },
+      { task: 'Order decorations', due: 'T-5d', priority: 'medium' as const },
+    ];
+    const small = validateChecklist(tasks, {
+      eventType: 'Birthday party',
+      daysUntilEvent: 30,
+      guests: 40,
+    });
+    expect(small).toEqual([]);
+    const big = validateChecklist(tasks, {
+      eventType: 'Birthday party',
+      daysUntilEvent: 30,
+      guests: 150,
+      notes: 'Outdoor garden party',
+    });
+    const text = big.map((i) => i.message).join(' ');
+    expect(text).toContain('first aid');
+    expect(text).toContain('crowd management');
+    expect(text).toContain('rain / weather backup');
+  });
+
+  it('budget: blocks a plan with under 5% contingency and warns under 8%', () => {
+    const full = [
+      { category: 'Venue', amount: 20_000, notes: '' },
+      { category: 'Food', amount: 30_000, notes: '' },
+    ];
+    expect(validateBudget(full, 50_000).map((i) => i.code)).toEqual(['budget.no_contingency']);
+    const thin = [
+      { category: 'Venue', amount: 20_000, notes: '' },
+      { category: 'Food', amount: 27_000, notes: '' },
+      { category: 'Contingency', amount: 3_000, notes: '6%' },
+    ];
+    const warn = validateBudget(thin, 50_000);
+    expect(warn.map((i) => [i.code, i.severity])).toEqual([['budget.low_contingency', 'warning']]);
   });
 });

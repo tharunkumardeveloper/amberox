@@ -1,9 +1,10 @@
 import { inr } from '../lib/format.js';
+import { finalizeResult } from './finalize.js';
 import { daysBetween, toMinutes, todayIso } from '../lib/time.js';
 import type { EventInput } from '../schemas/input.js';
 import type { BudgetItem, ChecklistItem, ScheduleItem, Step } from '../schemas/plan.js';
 import type { PlanDraft, PlanResult } from '../types.js';
-import { runAllChecks } from '../validators/index.js';
+import { isOutdoor, LARGE_EVENT_GUESTS, runAllChecks } from '../validators/index.js';
 import { PER_GUEST_LIMITS } from '../validators/perGuest.js';
 
 /**
@@ -94,19 +95,57 @@ const SHARES: Record<Kind, [string, number, 'food' | 'venue' | 'other'][]> = {
 };
 const CONTINGENCY_SHARE = 0.1;
 
-/** Checklist templates: [task, ideal days before, priority, kinds (empty = all)]. */
-const TASKS: [string, number, ChecklistItem['priority'], Kind[]][] = [
-  ['Get permissions and approvals (NOC) from the institution', 30, 'high', ['fest']],
-  ['Book the venue and confirm the floor plan', 30, 'high', []],
-  ['Confirm speakers and trainers and their session topics', 21, 'high', ['workshop']],
-  ['Send invitations and open registration / RSVP', 21, 'high', []],
-  ['Finalise the catering menu and headcount', 14, 'high', []],
-  ['Order decorations and lighting', 7, 'medium', ['party', 'general']],
-  ['Recruit volunteers and brief security / crowd marshals', 7, 'high', ['fest']],
-  ['Test projector, mic, sound and wifi (AV check)', 1, 'high', ['workshop', 'fest']],
-  ['Share the final schedule with everyone involved', 2, 'medium', []],
-  ['Keep receipts and track spending against the budget', 0, 'medium', []],
-  ['Day-of setup and a quick run-through', 0, 'high', []],
+interface TaskContext {
+  kind: Kind;
+  guests: number;
+  outdoor: boolean;
+}
+
+/** Checklist templates: [task, ideal days before, priority, when it applies]. */
+const TASKS: [string, number, ChecklistItem['priority'], (c: TaskContext) => boolean][] = [
+  [
+    'Get permissions and approvals (NOC) from the institution',
+    30,
+    'high',
+    (c) => c.kind === 'fest',
+  ],
+  ['Book the venue and confirm the floor plan', 30, 'high', () => true],
+  [
+    'Confirm speakers and trainers and their session topics',
+    21,
+    'high',
+    (c) => c.kind === 'workshop',
+  ],
+  ['Send invitations and open registration / RSVP', 21, 'high', () => true],
+  ['Finalise the catering menu and headcount', 14, 'high', () => true],
+  ['Book a canopy or an indoor backup in case of rain', 10, 'high', (c) => c.outdoor],
+  [
+    'Order decorations and lighting',
+    7,
+    'medium',
+    (c) => c.kind === 'party' || c.kind === 'general',
+  ],
+  [
+    'Recruit volunteers and brief security / crowd marshals',
+    7,
+    'high',
+    (c) => c.kind === 'fest' || c.guests >= LARGE_EVENT_GUESTS,
+  ],
+  [
+    'Arrange a first aid kit and an on-call medical contact',
+    3,
+    'high',
+    (c) => c.guests >= LARGE_EVENT_GUESTS,
+  ],
+  [
+    'Test projector, mic, sound and wifi (AV check)',
+    1,
+    'high',
+    (c) => c.kind === 'workshop' || c.kind === 'fest',
+  ],
+  ['Share the final schedule with everyone involved', 2, 'medium', () => true],
+  ['Keep receipts and track spending against the budget', 0, 'medium', () => true],
+  ['Day-of setup and a quick run-through', 0, 'high', () => true],
 ];
 
 const hhmm = (minutes: number) =>
@@ -121,7 +160,9 @@ export function ruleSchedule(input: EventInput, kind: Kind): ScheduleItem[] {
   const span = end - start;
   const slots = SLOTS[kind];
   if (span < slots.length * 15) {
-    return [{ time_start: hhmm(start), time_end: hhmm(end), activity: 'Main event', owner: 'Host' }];
+    return [
+      { time_start: hhmm(start), time_end: hhmm(end), activity: 'Main event', owner: 'Host' },
+    ];
   }
   const items: ScheduleItem[] = [];
   let cursor = start;
@@ -178,13 +219,16 @@ export function ruleBudget(input: EventInput, kind: Kind): BudgetItem[] {
 }
 
 export function ruleChecklist(input: EventInput, kind: Kind, daysUntil: number): ChecklistItem[] {
-  return TASKS.filter(([, , , kinds]) => kinds.length === 0 || kinds.includes(kind)).map(
-    ([task, days, priority]) => ({
-      task: task.replace('headcount', `headcount (${input.guests} guests)`),
-      due: `T-${Math.max(0, Math.min(days, daysUntil))}d`,
-      priority,
-    }),
-  );
+  const ctx: TaskContext = {
+    kind,
+    guests: input.guests,
+    outdoor: isOutdoor(`${input.eventType} ${input.notes ?? ''}`),
+  };
+  return TASKS.filter(([, , , applies]) => applies(ctx)).map(([task, days, priority]) => ({
+    task: task.replace('headcount', `headcount (${input.guests} guests)`),
+    due: `T-${Math.max(0, Math.min(days, daysUntil))}d`,
+    priority,
+  }));
 }
 
 const STEPS: Step[] = [
@@ -228,7 +272,7 @@ export function buildRulePlan(
     checklist: ruleChecklist(input, kind, daysUntil),
   };
   const checks = runAllChecks(draft, STEPS, input, today);
-  return {
+  const result: PlanResult = {
     ...draft,
     input,
     summary: `${input.eventType} for ${input.guests} guests on ${input.date}: a rule-based plan (the AI agents were unavailable), checked by the same 5 validators.`,
@@ -244,4 +288,5 @@ export function buildRulePlan(
     generatedAt: new Date().toISOString(),
     durationMs: Date.now() - startedAt,
   };
+  return finalizeResult(result, undefined, today);
 }

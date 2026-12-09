@@ -34,6 +34,8 @@ export const goodChecklist = [
   { task: 'Open registration and send invitations', due: 'T-20d', priority: 'high' as const },
   { task: 'Get permission from principal', due: 'T-28d', priority: 'high' as const },
   { task: 'Brief volunteers and security', due: 'T-2d', priority: 'medium' as const },
+  { task: 'Arrange a first aid kit and medical contact', due: 'T-3d', priority: 'high' as const },
+  { task: 'Sound and mic check on stage', due: 'T-1d', priority: 'medium' as const },
 ];
 
 type Responder = (request: LlmRequest, callIndex: number) => unknown;
@@ -50,6 +52,7 @@ export function fakeLlm(responder: Responder): LlmClient & { calls: LlmRequest[]
     async generateJson(request) {
       calls.push(request);
       const value = responder(request, calls.length - 1);
+      request.onUsage?.({ model: 'fake-flash', tokens: 100 });
       return typeof value === 'string' ? value : JSON.stringify(value);
     },
   };

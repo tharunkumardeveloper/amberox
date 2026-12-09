@@ -10,6 +10,7 @@ import { EXAMPLE_INPUT } from './lib/recordedRun.js';
 import { createEmailRouter } from './routes/email.js';
 import { createIntakeRouter } from './routes/intake.js';
 import { createPlanRouter } from './routes/plan.js';
+import { createStressRouter } from './routes/stress.js';
 
 export interface AppDeps {
   config: Pick<AppConfig, 'allowedOrigins' | 'n8nWebhookUrl' | 'n8nSecret'>;
@@ -71,6 +72,7 @@ export function createApp({
     createEmailRouter({ webhookUrl: config.n8nWebhookUrl, secret: config.n8nSecret, fetchImpl }),
   );
   app.use('/api', createIntakeRouter({ llm, today }));
+  app.use('/api', createStressRouter({ llm, today }));
   app.use('/api', express.json({ limit: '8kb' }), createPlanRouter({ llm, today, replayDelayMs }));
 
   if (staticDir) {

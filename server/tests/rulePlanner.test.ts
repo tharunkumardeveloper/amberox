@@ -23,14 +23,24 @@ describe('rule-based fallback planner', () => {
   const cases: [string, Partial<EventInput>][] = [
     ['workshop', { eventType: 'Python workshop', guests: 40, budget: 60_000 }],
     ['fest', { eventType: 'College tech fest', guests: 800, budget: 800_000 }],
-    ['party', { eventType: 'Birthday party', guests: 30, budget: 40_000, startTime: '19:00', endTime: '23:59' }],
+    [
+      'party',
+      {
+        eventType: 'Birthday party',
+        guests: 30,
+        budget: 40_000,
+        startTime: '19:00',
+        endTime: '23:59',
+      },
+    ],
     ['general', { eventType: 'Alumni meet', guests: 120, budget: 150_000 }],
+    ['outdoor', { eventType: 'Garden party', guests: 60, budget: 50_000, notes: 'Outdoor lawn' }],
     ['generous budget', { eventType: 'Wedding reception', guests: 100, budget: 5_000_000 }],
     ['event tomorrow', { eventType: 'Seminar', date: '2026-12-10', guests: 20, budget: 20_000 }],
   ];
 
   for (const [name, over] of cases) {
-    it(`passes all 5 validators: ${name}`, () => {
+    it(`passes every validator: ${name}`, () => {
       const plan = buildRulePlan(brief(over), TODAY);
       const failed = plan.checks.filter((c) => !c.passed);
       expect(failed, JSON.stringify(failed, null, 1)).toEqual([]);

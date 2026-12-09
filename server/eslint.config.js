@@ -16,6 +16,15 @@ export default tseslint.config(
       ],
       'no-console': ['warn', { allow: ['info', 'warn', 'error'] }],
       eqeqeq: ['error', 'always'],
+      // Keep functions small and readable: one job each.
+      complexity: ['error', 12],
+      'max-lines-per-function': ['error', { max: 80, skipBlankLines: true, skipComments: true }],
+      'max-depth': ['error', 3],
+      'max-params': ['error', 4],
     },
+  },
+  {
+    files: ['tests/**'],
+    rules: { 'max-lines-per-function': 'off' },
   },
 );

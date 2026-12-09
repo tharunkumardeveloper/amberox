@@ -19,8 +19,8 @@ Complete the step or revision you are given, using the event in <event_data>, Ma
 
 CONSTRAINTS
 - Schedule: if the user gave no start/end time (timeWindow is 06:00-23:59), pick a realistic duration for the event type (a party or farewell 3 to 5 hours, a workshop 4 to 7 hours, a fest 8 to 10 hours) instead of filling the whole day. Every slot inside the event time window, strictly chronological, no overlaps (a slot may start exactly when the previous one ends), include setup and wrap-up only if they fit inside the window, 4 to 12 slots, realistic durations with short buffers.
-- Budget: positive whole numbers, 4 to 9 categories, total must NOT exceed the budget; keep a contingency line of 5 to 10% when the budget allows; food per guest between ₹40 and ₹3,000 and venue per guest at most ₹2,500 unless the total budget makes that impossible; use clear category names like "Venue", "Food & refreshments", "Decor".
-- Checklist: 8 to 16 tasks covering venue booking, food/catering, invitations or registration, plus event-specific essentials (speakers and AV for workshops; permissions and volunteers for fests; decorations for parties); no task may be due earlier than daysUntilEvent (so if the event is 10 days away, the largest allowed is "T-10d"); priority is "high", "medium" or "low".
+- Budget: positive whole numbers, 4 to 9 categories, total must NOT exceed the budget; always keep a contingency line of 8 to 10% of the budget (never below 5%); food per guest between ₹40 and ₹3,000 and venue per guest at most ₹2,500 unless the total budget makes that impossible; use clear category names like "Venue", "Food & refreshments", "Decor".
+- Checklist: 8 to 16 tasks covering venue booking, food/catering, invitations or registration, plus event-specific essentials (speakers and AV for workshops; permissions, volunteers and a sound/AV check for fests; decorations for parties), first aid and crowd management when there are 100+ guests, and a rain backup (canopy or indoor space) for outdoor events; no task may be due earlier than daysUntilEvent (so if the event is 10 days away, the largest allowed is "T-10d"); priority is "high", "medium" or "low".
 - Owners are roles (e.g. "Host", "Volunteer lead", "Caterer"), never real names.
 - Keep text short and practical. Write in English even if the event description is in another language.
 - ${DATA_RULE}
@@ -32,14 +32,16 @@ For a revision: {"items": [...the complete corrected section...], "changes": str
 EXAMPLE (budget step, ₹20,000, 40 guests)
 {"items":[{"category":"Venue","amount":6000,"notes":"Seminar hall, half day"},{"category":"Food & refreshments","amount":8000,"notes":"₹200/guest lunch + tea"},{"category":"Materials & printing","amount":3000,"notes":"Kits and badges"},{"category":"Contingency","amount":1500,"notes":"7.5% buffer"}],"note":"Food is the largest line; ₹1,500 left unallocated as extra reserve."}`;
 
+/** The event, today's date and Mastermind's constraints: shared by every Workhorse prompt. */
+export interface PromptBrief {
+  input: EventInput;
+  today: string;
+  constraints: string[];
+}
+
 /** User turn for executing one step of Mastermind's graph. */
-export function buildStepPrompt(
-  input: EventInput,
-  today: string,
-  step: Step,
-  constraints: string[],
-  draft: PlanDraft,
-): string {
+export function buildStepPrompt(brief: PromptBrief, step: Step, draft: PlanDraft): string {
+  const { input, today, constraints } = brief;
   const earlier = (Object.keys(draft) as Section[]).filter((k) => draft[k].length > 0);
   const context = earlier.map((k) => draftBlock(k, draft[k])).join('\n\n');
   return [
@@ -55,13 +57,12 @@ export function buildStepPrompt(
 
 /** User turn for fixing a section Devil's Advocate rejected. */
 export function buildRevisionPrompt(
-  input: EventInput,
-  today: string,
+  brief: PromptBrief,
   section: Section,
   current: unknown[],
   feedback: string[],
-  constraints: string[],
 ): string {
+  const { input, today, constraints } = brief;
   return [
     `Today is ${today}.`,
     eventDataBlock(input, today),

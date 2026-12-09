@@ -1,13 +1,16 @@
 import recording from '../fixtures/example-run.json' with { type: 'json' };
 import type { EventInput } from '../schemas/input.js';
 import type { StreamEvent } from '../types.js';
+import { finalizeResult } from '../agents/finalize.js';
 
 /**
  * A real, unedited run of the "Try an example" brief (recorded from live
  * Gemini calls). Replaying it lets demos and judges see the full agent loop
  * instantly without spending any AI quota.
  */
-export const EXAMPLE_EVENTS = recording.events as unknown as StreamEvent[];
+export const EXAMPLE_EVENTS = (recording.events as unknown as StreamEvent[]).map((event) =>
+  event.type === 'run_completed' ? { ...event, result: finalizeResult(event.result) } : event,
+);
 
 /** The brief that produced the recording (shown in the form when the example is chosen). */
 export const EXAMPLE_INPUT: EventInput = (() => {

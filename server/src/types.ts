@@ -1,4 +1,5 @@
 import type { EventInput } from './schemas/input.js';
+import type { Readiness } from './validators/readiness.js';
 import type {
   BudgetItem,
   ChecklistItem,
@@ -59,6 +60,20 @@ export interface PlanResult extends PlanDraft {
   source?: 'ai' | 'rules';
   generatedAt: string;
   durationMs: number;
+  /** Deterministic 0–100 readiness score (see validators/readiness.ts). */
+  readiness?: Readiness;
+  /** What the run cost: AI calls, models, tokens, time, issues caught. */
+  receipt?: RunReceipt;
+}
+
+/** Efficiency made visible: what one planning run actually used. */
+export interface RunReceipt {
+  aiCalls: number;
+  models: string[];
+  tokens: number;
+  durationMs: number;
+  issuesCaught: number;
+  rounds: number;
 }
 
 export type AgentName = 'mastermind' | 'workhorse' | 'devils_advocate' | 'system';

@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { completionMessage, runPlanner } from '../agents/orchestrator.js';
@@ -9,7 +9,7 @@ import { inr } from '../lib/format.js';
 import { LlmError, type LlmClient } from '../lib/llm.js';
 import { EXAMPLE_EVENTS, replayDelays } from '../lib/recordedRun.js';
 import { openSse, type SseChannel } from '../lib/sse.js';
-import { makeEventInputSchema } from '../schemas/input.js';
+import { makeEventInputSchema, type EventInput } from '../schemas/input.js';
 import type { NewEvent, StreamEvent } from '../types.js';
 
 export interface PlanRouteDeps {
@@ -39,12 +39,12 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Streams stored events with the given per-event delays, stopping if the client leaves. */
 async function replay(
-  channel: SseChannel,
+  { channel, controller }: { channel: SseChannel; controller: AbortController },
   events: StreamEvent[],
   delays: number[],
-  signal: AbortSignal,
   patchStart: (event: StreamEvent) => StreamEvent,
 ) {
+  const { signal } = controller;
   for (const [i, event] of events.entries()) {
     if (signal.aborted) break;
     await sleep(delays[i]);
@@ -54,13 +54,71 @@ async function replay(
 }
 
 /** Opens an SSE channel plus an AbortController that fires when the client disconnects. */
-function openStream(res: Parameters<typeof openSse>[0]) {
+function openStream(res: Response) {
   const channel = openSse(res);
   const controller = new AbortController();
   res.on('close', () => {
     if (!res.writableFinished) controller.abort();
   });
   return { channel, controller };
+}
+
+const limiter = (limit: number, error: string) =>
+  rateLimit({
+    windowMs: 10 * 60_000,
+    limit,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: { error },
+  });
+
+/** Emits numbered, timestamped events to the browser and keeps them for the cache. */
+function recorder(channel: SseChannel) {
+  const startedAt = Date.now();
+  const events: StreamEvent[] = [];
+  const emit = (event: NewEvent) => {
+    const full = { ...event, seq: events.length, t: Date.now() - startedAt } as StreamEvent;
+    events.push(full);
+    channel.send(full);
+  };
+  return { startedAt, events, emit };
+}
+
+/**
+ * When the run fails: if no model was reachable, the rule-based planner builds
+ * the plan instead (checked by the same validators, labelled in the UI);
+ * any other failure becomes a friendly error event.
+ */
+function handleFailure(
+  error: unknown,
+  emit: (event: NewEvent) => void,
+  run: { input: EventInput; day: string; startedAt: number },
+) {
+  if (error instanceof LlmError) {
+    console.error('[plan] AI unavailable, using rule-based planner:', error.message);
+    const result = buildRulePlan(run.input, run.day, run.startedAt);
+    const message = `AI agents unavailable; ${completionMessage(result)} (rule-based planner)`;
+    emit({ type: 'run_completed', agent: 'system', result, message });
+    return;
+  }
+  console.error('[plan] run failed:', (error as Error).message);
+  emit({
+    type: 'run_failed',
+    agent: 'system',
+    error: friendlyError(error),
+    rateLimited: false,
+    message: 'The agents hit a snag.',
+  });
+}
+
+/** GET /api/plan/example — replays a real recorded run: instant, zero AI quota. */
+async function replayExample(_req: Request, res: Response) {
+  await replay(openStream(res), EXAMPLE_EVENTS, replayDelays(EXAMPLE_EVENTS), (e) => ({
+    ...e,
+    cached: true,
+    recorded: true,
+    message: `${e.message} (recorded real run: 0 AI calls)`,
+  }));
 }
 
 /**
@@ -73,102 +131,58 @@ export function createPlanRouter({ llm, today, replayDelayMs = 120 }: PlanRouteD
   const cache = new TtlCache<StreamEvent[]>(CACHE_TTL_MS, CACHE_MAX_ENTRIES);
   const inputSchema = makeEventInputSchema(today);
 
-  const limiter = rateLimit({
-    windowMs: 10 * 60_000,
-    limit: 12,
-    standardHeaders: 'draft-8',
-    legacyHeaders: false,
-    message: { error: 'Too many plans requested. Please wait a few minutes and try again.' },
-  });
-
-  const exampleLimiter = rateLimit({
-    windowMs: 10 * 60_000,
-    limit: 60,
-    standardHeaders: 'draft-8',
-    legacyHeaders: false,
-    message: { error: 'Too many replays requested. Please wait a few minutes.' },
-  });
-
-  /** GET /api/plan/example — replays a real recorded run: instant, zero AI quota. */
-  router.get('/plan/example', exampleLimiter, async (_req, res) => {
+  const runLive = async (input: EventInput, day: string, key: string, res: Response) => {
     const { channel, controller } = openStream(res);
-    await replay(channel, EXAMPLE_EVENTS, replayDelays(EXAMPLE_EVENTS), controller.signal, (e) => ({
-      ...e,
-      cached: true,
-      recorded: true,
-      message: `${e.message} (recorded real run: 0 AI calls)`,
-    }));
-  });
-
-  router.post('/plan', limiter, async (req, res) => {
-    const parsed = inputSchema.safeParse(req.body ?? {});
-    if (!parsed.success) {
-      res.status(400).json({
-        error: 'Please check the highlighted fields.',
-        fieldErrors: z.flattenError(parsed.error).fieldErrors,
-      });
-      return;
-    }
-    const input = parsed.data;
-    const day = today();
-    const key = cacheKey({ input, day, model: llm.model });
-    const { channel, controller } = openStream(res);
-
     const cached = cache.get(key);
     if (cached) {
-      const delays = cached.map(() => replayDelayMs);
-      await replay(channel, cached, delays, controller.signal, (e) => ({
+      const patch = (e: StreamEvent) => ({
         ...e,
         cached: true,
         message: `${e.message} (instant replay from cache)`,
-      }));
+      });
+      await replay(
+        { channel, controller },
+        cached,
+        cached.map(() => replayDelayMs),
+        patch,
+      );
       return;
     }
-
-    const startedAt = Date.now();
-    const events: StreamEvent[] = [];
-    const emit = (event: NewEvent) => {
-      const full = { ...event, seq: events.length, t: Date.now() - startedAt } as StreamEvent;
-      events.push(full);
-      channel.send(full);
-    };
-
-    emit({
-      type: 'run_started',
-      agent: 'system',
-      cached: false,
-      message: `Brief received: ${input.eventType}, ${input.guests} guests, ${inr(input.budget)}`,
-    });
+    const { startedAt, events, emit } = recorder(channel);
+    const message = `Brief received: ${input.eventType}, ${input.guests} guests, ${inr(input.budget)}`;
+    emit({ type: 'run_started', agent: 'system', cached: false, message });
     try {
       const result = await runPlanner({ llm, input, emit, today: day, signal: controller.signal });
       emit({ type: 'run_completed', agent: 'system', result, message: completionMessage(result) });
       cache.set(key, events);
     } catch (error) {
-      if (!controller.signal.aborted && error instanceof LlmError) {
-        // Every model unavailable: fall back to the deterministic planner, which is
-        // checked by the same 5 validators and labelled as rule-based in the UI.
-        console.error('[plan] AI unavailable, using rule-based planner:', error.message);
-        const result = buildRulePlan(input, day, startedAt);
-        emit({
-          type: 'run_completed',
-          agent: 'system',
-          result,
-          message: `AI agents unavailable; ${completionMessage(result)} (rule-based planner)`,
-        });
-      } else if (!controller.signal.aborted) {
-        console.error('[plan] run failed:', (error as Error).message);
-        emit({
-          type: 'run_failed',
-          agent: 'system',
-          error: friendlyError(error),
-          rateLimited: error instanceof LlmError && error.rateLimited,
-          message: 'The agents hit a snag.',
-        });
-      }
+      if (!controller.signal.aborted) handleFailure(error, emit, { input, day, startedAt });
     } finally {
       channel.close();
     }
-  });
+  };
 
+  router.get(
+    '/plan/example',
+    limiter(60, 'Too many replays requested. Please wait a few minutes.'),
+    replayExample,
+  );
+  router.post(
+    '/plan',
+    limiter(12, 'Too many plans requested. Please wait a few minutes and try again.'),
+    async (req, res) => {
+      const parsed = inputSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        res.status(400).json({
+          error: 'Please check the highlighted fields.',
+          fieldErrors: z.flattenError(parsed.error).fieldErrors,
+        });
+        return;
+      }
+      const day = today();
+      const key = cacheKey({ input: parsed.data, day, model: llm.model });
+      await runLive(parsed.data, day, key, res);
+    },
+  );
   return router;
 }

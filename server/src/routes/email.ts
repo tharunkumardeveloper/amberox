@@ -1,7 +1,7 @@
 import express, { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
-import { budgetItemSchema, checklistItemSchema, scheduleItemSchema } from '../schemas/plan.js';
+import { planPayloadSchema } from '../schemas/planPayload.js';
 
 export interface EmailRouteDeps {
   webhookUrl?: string;
@@ -12,22 +12,7 @@ export interface EmailRouteDeps {
 /** Only the fields the email needs are accepted and forwarded (everything else is stripped). */
 export const emailRequestSchema = z.object({
   email: z.email().max(254),
-  plan: z.object({
-    summary: z.string().max(300),
-    verified: z.boolean(),
-    input: z.object({
-      eventType: z.string().max(80),
-      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-      budget: z.number().positive(),
-      guests: z.number().int().positive(),
-      city: z.string().max(60).optional(),
-      startTime: z.string().max(5).optional(),
-      endTime: z.string().max(5).optional(),
-    }),
-    schedule: z.array(scheduleItemSchema).max(40),
-    budget: z.array(budgetItemSchema).max(40),
-    checklist: z.array(checklistItemSchema).max(60),
-  }),
+  plan: planPayloadSchema,
 });
 
 const UNAVAILABLE =
