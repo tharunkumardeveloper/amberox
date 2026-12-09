@@ -7,7 +7,7 @@
 <p align="center">
   <a href="https://amberox.vercel.app"><img alt="Live demo" src="https://img.shields.io/badge/▶_Live_demo-amberox.vercel.app-f59e0b?style=for-the-badge" /></a>
   <a href="https://github.com/tharunkumardeveloper/amberox/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/tharunkumardeveloper/amberox/ci.yml?branch=main&style=for-the-badge&label=CI&logo=githubactions&logoColor=white" /></a>
-  <img alt="Tests: 42 passing" src="https://img.shields.io/badge/tests-42_passing-10b981?style=for-the-badge&logo=vitest&logoColor=white" />
+  <img alt="Tests: 69 passing" src="https://img.shields.io/badge/tests-69_passing-10b981?style=for-the-badge&logo=vitest&logoColor=white" />
   <img alt="Lighthouse accessibility 100" src="https://img.shields.io/badge/Lighthouse_a11y-100-10b981?style=for-the-badge&logo=lighthouse&logoColor=white" />
   <img alt="Google Gemini" src="https://img.shields.io/badge/Google_Gemini-8e75b2?style=for-the-badge&logo=googlegemini&logoColor=white" />
   <img alt="Cloud Run ready" src="https://img.shields.io/badge/Cloud_Run-ready-4285f4?style=for-the-badge&logo=googlecloud&logoColor=white" />
@@ -62,17 +62,17 @@ You chat or fill the brief → **Mastermind** plans the steps → **Workhorse** 
 
 | Problem statement says… | Amberox feature | Rule / file |
 | --- | --- | --- |
-| "user enters the event type, date, budget and number of guests" | Chat concierge **or** brief form, zod-validated | [`schemas/input.ts`](server/src/schemas/input.ts), [`BriefCard.tsx`](client/src/components/BriefCard.tsx) |
+| "user enters the event type, date, budget and number of guests" | Chat concierge **or** brief form, zod-validated | [`schemas/input.ts`](server/src/schemas/input.ts), [`BriefCard.tsx`](client/src/components/brief/BriefCard.tsx) |
 | "three AI agents work as a team" | Orchestrated loop, streamed live | [`orchestrator.ts`](server/src/agents/orchestrator.ts) |
 | "Mastermind: breaks the task into steps and assigns them" | Dependency graph `{id, title, dependsOn, assignedTo}` | [`mastermind.ts`](server/src/agents/mastermind.ts), `graph.cycle` |
 | "Workhorse: completes each step" | Topological, parallel execution + targeted revisions | [`workhorse.ts`](server/src/agents/workhorse.ts) |
 | "Devil's Advocate: checks for mistakes and risks, and sends work back to be fixed" | 5 validators + AI risk review, ≤ 2 revision rounds | [`devilsAdvocate.ts`](server/src/agents/devilsAdvocate.ts) |
 | "schedule, budget split and checklist" | Timeline, budget donut + table, grouped checklist | [`ScheduleTab`](client/src/components/ScheduleTab.tsx), [`BudgetTab`](client/src/components/BudgetTab.tsx), [`ChecklistTab`](client/src/components/ChecklistTab.tsx) |
-| "overspending" | Exact rupee gap + code safety net | `budget.over_total` in [`budget.ts`](server/src/validators/budget.ts), `fitBudget` |
+| "overspending" | Exact rupee gap, a required 5% contingency reserve + code safety net | `budget.over_total` in [`budget.ts`](server/src/validators/budget.ts), `fitBudget` |
 | "clashing timings" | Overlap, window and order checks | `schedule.overlap` / `schedule.out_of_window` in [`schedule.ts`](server/src/validators/schedule.ts) |
-| "forgotten items" | Essentials per event type + due-date feasibility | `checklist.missing_essential` in [`checklist.ts`](server/src/validators/checklist.ts) |
+| "forgotten items" | Essentials per event type, safety (first aid, crowd control at 100+ guests, rain backup outdoors) + due-date feasibility | `checklist.missing_essential` in [`checklist.ts`](server/src/validators/checklist.ts) |
 | "a single AI … may not catch its own mistakes" | Verification by code; badge only when all pass | [`validators/index.ts`](server/src/validators/index.ts) |
-| "practical, checked and ready to use" | Audit trail, per-guest cost, Copy / PDF / `.ics` / save | [`AuditTrail.tsx`](client/src/components/AuditTrail.tsx), [`ics.ts`](client/src/lib/ics.ts) |
+| "practical, checked and ready to use" | Readiness score, stress test, event-day run sheet, WhatsApp task lists, audit trail, Copy / PDF / `.ics` / save | [`readiness.ts`](server/src/validators/readiness.ts), [`stress.ts`](server/src/validators/stress.ts), [`RunSheetTab.tsx`](client/src/components/plan/RunSheetTab.tsx), [`whatsapp.ts`](client/src/lib/whatsapp.ts) |
 | "build and deploy" | Live on Vercel; Cloud Run config included | [`vercel.json`](vercel.json), [`Dockerfile`](Dockerfile), [`cloudbuild.yaml`](cloudbuild.yaml) |
 
 ## Evaluation Focus Areas
@@ -80,10 +80,10 @@ You chat or fill the brief → **Mastermind** plans the steps → **Workhorse** 
 | Criterion | Where to look |
 | --- | --- |
 | **Problem alignment** | Brief → verified schedule, budget and checklist, see [Requirement Coverage](#requirement-coverage) |
-| **Code quality** | Typed end to end (TypeScript + zod), one module per agent and per validator, ESLint clean, [CI](.github/workflows/ci.yml) |
+| **Code quality** | Typed end to end (TypeScript + zod), one module per agent and per validator. ESLint enforces **complexity ≤ 12, ≤ 80 lines per function, depth ≤ 3, ≤ 4 params** on server *and* client, all clean in [CI](.github/workflows/ci.yml) |
 | **Security** | Strict input schemas, prompt-injection guard, helmet, CORS allow-list, rate limits, see [Security](#security) |
 | **Efficiency** | Parallel steps, one AI review, 15-minute cache, 0-call demo, see [Efficiency](#efficiency) |
-| **Testing** | 42 tests incl. API, fallback and axe scans, see [Testing](#testing) |
+| **Testing** | 69 tests incl. API, fallback, stress test and axe scans, plus a [single AI vs trio benchmark](docs/benchmark.md), see [Testing](#testing) |
 | **Accessibility** | Lighthouse 100 + automated axe-core checks, see [Accessibility](#accessibility) |
 | **Google services** | Gemini for all agents, Cloud Run config, Calendar export, see [Google Services](#google-services) |
 
@@ -94,6 +94,12 @@ You chat or fill the brief → **Mastermind** plans the steps → **Workhorse** 
 - **Zero-quota demo mode.** A recorded real run replays with its original timing, and a rate-limit error offers it too.
 - **Gemini → Groq fallback chain** with a single visible wait, so a run rarely fails on the free tier.
 - **Rule-based planner as the last fallback.** If every model is unavailable, a deterministic planner ([`rulePlanner.ts`](server/src/agents/rulePlanner.ts)) builds the plan, the same 5 code checks verify it, and the UI labels it **Rule-based planner (no AI)**.
+- **Readiness score + run receipt.** Every plan gets a 0–100 score with the reasons it lost points, and a receipt of AI calls, tokens, time and issues caught.
+- **Stress test.** Devil's Advocate throws four shocks at the finished plan (biggest vendor cancels, +20% guests, rain, a 45-minute late start). Code checks whether the reserve and timings absorb each one; the AI suggests a fix only for the shocks that fail.
+- **What-if re-plan.** Budget and guest sliders re-run the whole trio and show exactly what changed.
+- **Event-day run sheet.** Now / next with a live clock on the day; "We're running 15 min late" shifts the rest of the day and re-checks the end time in code.
+- **Assign + share.** Give checklist tasks to people and send each person their list on WhatsApp.
+- **Measured, not claimed: single AI vs trio.** On 6 real briefs graded by the same code checks, one AI call produced a fully verified plan **1 of 6** times; the trio did **6 of 6** (average readiness 69 → 96), at about 6× the tokens. [docs/benchmark.md](docs/benchmark.md)
 - **Distinct agent emblems** and colours, so you can tell at a glance who is speaking.
 - **A real prompt-iteration log** of 21 entries, with the failures that shaped each prompt: [PROMPTS.md](PROMPTS.md).
 
@@ -115,7 +121,7 @@ Lighthouse **100** on mobile and desktop. Every field has a label with linked er
 
 ## Testing
 
-**42 Vitest tests** (24 server, 18 client) run on every push in [CI](.github/workflows/ci.yml): lint → typecheck → test → build. They cover validators, input limits and injection, midnight end times, retry and the Gemini → Groq fallback, the revision loop and budget safety net, 400/404/429, CORS, the zero-call recorded run, the concierge, the Cloud Run static mode, graph connectivity, SSE parsing, `.ics`, saved plans, the rule-based fallback (every event kind passes all 5 checks) and axe-core WCAG 2.1 AA scans with a negative control. Per-suite table: [docs/overview.md](docs/overview.md#testing).
+**69 Vitest tests** (33 server, 36 client) run on every push in [CI](.github/workflows/ci.yml): lint → typecheck → test → build. They cover validators, input limits and injection, midnight end times, retry and the Gemini → Groq fallback, the revision loop and budget safety net, 400/404/429, CORS, the zero-call recorded run, the concierge, the Cloud Run static mode, graph connectivity, SSE parsing, `.ics`, saved plans, the rule-based fallback (every event kind passes all 5 checks), safety + contingency rules, the readiness score, the stress-test API, form validation, the run sheet, WhatsApp lists, plan diffs and axe-core WCAG 2.1 AA scans with a negative control. Per-suite table: [docs/overview.md](docs/overview.md#testing).
 
 ## Efficiency
 

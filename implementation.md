@@ -97,7 +97,7 @@ amberox/
 
 ## 5. Feature-by-feature notes
 
-1. **Chat concierge + brief card** (`ConversationPanel.tsx`, `BriefCard.tsx`, `useConcierge.ts`,
+1. **Chat concierge + brief card** (`ConversationPanel.tsx`, `brief/BriefCard.tsx`, `useConcierge.ts`,
    `server/src/agents/concierge.ts`): the user describes the event in their own words; each turn
    goes to `POST /api/intake`, Groq returns a reply, proposed field updates and up to 3 quick-reply
    chips; the server keeps only fields that pass the event schema and reports what is missing. The
@@ -106,16 +106,16 @@ amberox/
    required fields, and every field stays directly editable. "Watch a recorded run" replays a
    real run of a college tech fest (200 guests, ₹50,000) with 0 AI calls.
 2. **Agent trio** (`server/src/agents/*`): see section 6.
-3. **Live agent stream** (`AgentMessages`, `AgentTrio`, `LiveStage`, `GraphStage`, `TaskGraph`,
+3. **Live agent stream** (`AgentMessages`, `TrioBar`, `LiveStage`, `GraphStage`, `TaskGraph`,
    `GraphReplay`): SSE events appear as agent messages in the chat (`role="log"`,
-   `aria-live="polite"`) with ✕ Rejected / ✓ Approved stamps and typing dots; the trio strip shows
-   each agent's state; the React Flow graph grows as Mastermind's steps, Workhorse's drafts, Devil's
+   `aria-live="polite"`) with ✕ Rejected / ✓ Approved stamps and typing dots; the trio bar, pinned above the stage on every screen, shows
+   each agent's state and latest action; the React Flow graph grows as Mastermind's steps, Workhorse's drafts, Devil's
    Advocate's reviews and the fixes arrive. A "Final plan" node waits from the first event, so the
    graph is connected at every moment (tested at every replay position); long chains snake across
    rows so wrap edges drop straight down. After the run the scrubber replays the growth.
-4. **Final plan** (`PlanView` + tabs): Schedule (day timeline + table), Budget (meter, SVG donut,
+4. **Final plan** (`plan/PlanView` + tabs): Schedule (day timeline + table), Budget (meter, SVG donut,
    table with per-guest cost), Checklist (grouped by due window, tickable, persisted locally),
-   Audit trail (caught → fixed, by validator or AI review). "Verified ✓" only when all 5
+   Stress test, Day-of, Audit trail (caught → fixed, by validator or AI review), Graph. "Verified ✓" only when all 5
    deterministic checks pass. Actions: copy, print / save PDF (print stylesheet), download
    `.ics`, save, email (if configured).
 5. **Save plans** (`client/src/lib/plans.ts`): "My plans" on this device (localStorage, newest
@@ -123,6 +123,32 @@ amberox/
 6. **Optional email** (`server/src/routes/email.ts`, `n8n/send-plan.json`): the server forwards a
    zod-stripped plan to an n8n webhook with a secret header; n8n sends it via Gmail and adds the
    event to Google Calendar. Returns a friendly 503/502 if n8n is missing or down.
+
+7. **Readiness score + run receipt** (`validators/readiness.ts`, `agents/finalize.ts`): 100 minus
+   fixed weights: failed check 20, unresolved issue 8, warning 3, open high risk 6, open medium
+   risk 2, event in under 3 days 5. Risks the trio already fixed do not count. 85+ is "Ready to
+   use", 60+ "Nearly ready". The receipt counts AI calls and tokens (from each model's usage
+   metadata), time, issues caught and revision rounds.
+8. **Safety + contingency checks** (`validators/checklist.ts`, `validators/budget.ts`): 100+
+   guests need first aid and crowd management; an outdoor brief (lawn, beach, garden, open-air…)
+   needs a rain backup; the budget must keep a reserve of at least 5% (error) and ideally 8%
+   (warning), counting contingency lines plus unallocated money. The budget safety net never
+   trims the reserve below 5%.
+9. **Stress test** (`validators/stress.ts`, `agents/stressTest.ts`, `POST /api/stress-test`):
+   four shocks checked in code: biggest non-reserve vendor rebooked at +20%, +20% guests' food,
+   rain (outdoor without a rain task), first session 45 min late vs the end time. One AI call
+   (fast tier) writes fixes only for the shocks that fail; template fixes if the model is down.
+   Rate limit 20 / 10 min, 64 kB body, same plan schema as email.
+10. **What-if re-plan** (`plan/WhatIfPanel.tsx`, `lib/planDiff.ts`): budget −30…+30% and guests
+    −30…+50% re-run the whole trio; `ReplanDiff` shows added / removed / changed lines.
+11. **Event-day run sheet** (`plan/RunSheetTab.tsx`, `lib/runSheet.ts`): on the event day a live
+    clock drives now / next; before it a slider rehearses the day. "Running 15 min late" shifts
+    the remaining slots and re-checks the end time in code.
+12. **Assign + WhatsApp** (`ChecklistTab.tsx`, `lib/whatsapp.ts`): give each task an owner, then
+    open a `wa.me` link per person with their task list (nothing is sent by the server).
+13. **Layout**: desktop keeps the trio bar pinned at the top; once the plan is ready the chat
+    folds to a rail and the plan uses two columns (summary + actions left, tabs right, tab bar
+    above the fold at 1366×768). Phones get the trio bar, three views and a brief sheet.
 
 ## 6. Agent loop and data flow
 

@@ -34,7 +34,7 @@ Each feature started as a **"How might we…?"** question. The answer is how it 
 
 ## Testing
 
-**30 automated tests** run on every push in [CI](../.github/workflows/ci.yml): lint → typecheck → test → build for both apps.
+**69 automated tests** (33 server, 36 client) run on every push in [CI](../.github/workflows/ci.yml): lint → typecheck → test → build for both apps.
 
 | Suite | What it proves |
 | --- | --- |
@@ -44,6 +44,12 @@ Each feature started as a **"How might we…?"** question. The answer is how it 
 | `server/tests/api.test.ts` (2) | `/health`, **400** field errors, CORS allow/deny, helmet header, graceful email 503, **recorded example uses 0 AI calls**, concierge drops invalid fields and strips fake tags, **429 rate limit** |
 | `client/src/lib/graph.test.ts` | The graph grows from events and **stays connected at every replay position** (including 2 revision rounds, self-dependencies, unknown ids and cycles) |
 | `client/src/lib/sse.test.ts`, `ics.test.ts` | SSE frame parser (split chunks, heartbeats) and the `.ics` format |
+| `server/tests/quality.test.ts` | Readiness score and its deductions, all four stress scenarios, the stress-test API (validation, 0 AI calls when nothing fails), the run receipt |
+| `server/tests/rulePlanner.test.ts` | The no-AI fallback passes all 5 checks for every event kind, including outdoor events |
+| `client/src/lib/form.test.ts` | Form validation mirrors the server schema (every field rule), the round trip to the API input, what the concierge is allowed to see |
+| `client/src/lib/features.test.ts` | Run sheet now / next and "running late" shifts, WhatsApp lists per person, what-if diffs |
+| `client/src/a11y.test.tsx` | axe-core WCAG 2.1 AA on the landing screen, brief errors and **every plan tab** (incl. Stress test and Day-of), with a negative control |
+| `scripts/benchmark.mjs` (manual) | Single AI vs trio on 6 real briefs, graded by the same code checks: [benchmark.md](benchmark.md) |
 
 Manual and live checks are logged in [PROMPTS.md §4–5](../PROMPTS.md#4-iteration-log): prompt injection, Tamil input, a ₹1,000 budget for 200 guests, 5,000 guests, nonsense input, an event in 2 days, 6 parallel runs, a Groq-only run, and chat injection. Puppeteer confirmed no page scroll at 1440×900, 390×844 and 360×740, with 0 console errors.
 

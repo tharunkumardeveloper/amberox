@@ -1,0 +1,182 @@
+{
+  "date": "2026-12-09",
+  "model": "gemini-3.5-flash + gemini-3.5-flash-lite (Groq fallback)",
+  "rows": [
+    {
+      "event": "College tech fest",
+      "guests": 200,
+      "budget": 50000,
+      "single": {
+        "passed": 3,
+        "verified": false,
+        "errors": 3,
+        "failed": [
+          "budget",
+          "schedule"
+        ],
+        "readiness": 60,
+        "calls": 1,
+        "tokens": 2081,
+        "ms": 5857
+      },
+      "trio": {
+        "passed": 5,
+        "verified": true,
+        "errors": 0,
+        "failed": [],
+        "readiness": 95,
+        "calls": 6,
+        "tokens": 10781,
+        "ms": 18395,
+        "caught": 2,
+        "rounds": 1
+      }
+    },
+    {
+      "event": "Birthday party",
+      "guests": 30,
+      "budget": 15000,
+      "single": {
+        "passed": 5,
+        "verified": true,
+        "errors": 0,
+        "failed": [],
+        "readiness": 100,
+        "calls": 1,
+        "tokens": 1852,
+        "ms": 5027
+      },
+      "trio": {
+        "passed": 5,
+        "verified": true,
+        "errors": 0,
+        "failed": [],
+        "readiness": 95,
+        "calls": 6,
+        "tokens": 10427,
+        "ms": 25571,
+        "caught": 2,
+        "rounds": 1
+      }
+    },
+    {
+      "event": "Corporate offsite",
+      "guests": 80,
+      "budget": 300000,
+      "single": {
+        "passed": 3,
+        "verified": false,
+        "errors": 2,
+        "failed": [
+          "budget",
+          "checklist"
+        ],
+        "readiness": 60,
+        "calls": 1,
+        "tokens": 1997,
+        "ms": 5211
+      },
+      "trio": {
+        "passed": 5,
+        "verified": true,
+        "errors": 0,
+        "failed": [],
+        "readiness": 96,
+        "calls": 7,
+        "tokens": 13668,
+        "ms": 20848,
+        "caught": 2,
+        "rounds": 1
+      }
+    },
+    {
+      "event": "Wedding reception",
+      "guests": 400,
+      "budget": 800000,
+      "single": {
+        "passed": 3,
+        "verified": false,
+        "errors": 3,
+        "failed": [
+          "budget",
+          "checklist"
+        ],
+        "readiness": 60,
+        "calls": 1,
+        "tokens": 2041,
+        "ms": 5510
+      },
+      "trio": {
+        "passed": 5,
+        "verified": true,
+        "errors": 0,
+        "failed": [],
+        "readiness": 95,
+        "calls": 7,
+        "tokens": 12425,
+        "ms": 16406,
+        "caught": 4,
+        "rounds": 1
+      }
+    },
+    {
+      "event": "Community workshop",
+      "guests": 40,
+      "budget": 8000,
+      "single": {
+        "passed": 3,
+        "verified": false,
+        "errors": 2,
+        "failed": [
+          "perGuest",
+          "checklist"
+        ],
+        "readiness": 55,
+        "calls": 1,
+        "tokens": 1913,
+        "ms": 4719
+      },
+      "trio": {
+        "passed": 5,
+        "verified": true,
+        "errors": 0,
+        "failed": [],
+        "readiness": 95,
+        "calls": 6,
+        "tokens": 9261,
+        "ms": 12319,
+        "caught": 2,
+        "rounds": 1
+      }
+    },
+    {
+      "event": "Product launch",
+      "guests": 120,
+      "budget": 150000,
+      "single": {
+        "passed": 4,
+        "verified": false,
+        "errors": 1,
+        "failed": [
+          "checklist"
+        ],
+        "readiness": 80,
+        "calls": 1,
+        "tokens": 1709,
+        "ms": 4812
+      },
+      "trio": {
+        "passed": 5,
+        "verified": true,
+        "errors": 0,
+        "failed": [],
+        "readiness": 98,
+        "calls": 8,
+        "tokens": 14844,
+        "ms": 45711,
+        "caught": 3,
+        "rounds": 2
+      }
+    }
+  ]
+}
