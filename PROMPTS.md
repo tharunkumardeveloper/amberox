@@ -171,6 +171,7 @@ observed in a real run during the build (live Gemini calls or the unit-test harn
 | 11 | Event in 2 days (farewell party): risk of tasks "due" weeks ago. | `checklist.due_in_past` validator + Workhorse constraint "no task earlier than daysUntilEvent". | All tasks T-2d…T-0d; Devil's Advocate still caught missing invitations, fixed in round 1. |
 | 12 | Several steps could produce the same deliverable, causing duplicate budget lines and unsorted slots. | Deterministic merge: budget lines merged by category, schedule sorted, checklist de-duplicated and ordered by due date, in graph order (not completion order). | Stable output even when independent steps run in parallel. |
 | 13 | Rejected-forever risk: a stubborn section could loop indefinitely. | Hard cap `MAX_REVISION_ROUNDS = 2`; "Verified ✓" only if every deterministic check passes; unresolved issues stay visible in the audit trail. | Unit test proves the loop stops after exactly 2 revisions and does not claim verification. |
+| 14 | Live run (example fest): the round-1 fix for an AI-flagged "registration too short" risk moved registration to 08:45, **outside the 09:00–18:00 window**. | No change needed: this is why later rounds re-run the code validators. `schedule.out_of_window` caught the regression and sent it back with the exact slot. | Round 2 moved it to 09:00; 5/5 checks pass ✓, verified in 14.6 s (2 rounds). |
 
 ## 5. Edge-case test matrix
 
