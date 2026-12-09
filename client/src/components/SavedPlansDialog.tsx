@@ -5,16 +5,15 @@ import type { PlanResult } from '../types';
 
 interface SavedPlansDialogProps {
   open: boolean;
-  uid: string;
   onClose: () => void;
   onOpenPlan: (plan: PlanResult) => void;
 }
 
 /**
- * "My plans": the signed-in user's saved plans from Firestore, in a native
+ * "My plans": plans saved on this device (localStorage), in a native
  * <dialog> (built-in focus trap, Esc to close, focus returns to the opener).
  */
-export function SavedPlansDialog({ open, uid, onClose, onOpenPlan }: SavedPlansDialogProps) {
+export function SavedPlansDialog({ open, onClose, onOpenPlan }: SavedPlansDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [plans, setPlans] = useState<SavedPlan[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -22,11 +21,11 @@ export function SavedPlansDialog({ open, uid, onClose, onOpenPlan }: SavedPlansD
   const load = useCallback(async () => {
     setError(null);
     try {
-      setPlans(await listPlans(uid));
+      setPlans(await listPlans());
     } catch {
       setError('Could not load your plans. Please try again.');
     }
-  }, [uid]);
+  }, []);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -41,7 +40,7 @@ export function SavedPlansDialog({ open, uid, onClose, onOpenPlan }: SavedPlansD
 
   const remove = async (id: string) => {
     try {
-      await deletePlan(uid, id);
+      await deletePlan(id);
       setPlans((prev) => prev?.filter((p) => p.id !== id) ?? null);
     } catch {
       setError('Could not delete that plan.');
