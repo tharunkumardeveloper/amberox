@@ -20,6 +20,7 @@ CONSTRAINTS
 - dependsOn may only reference ids defined earlier; no cycles, no self-references.
 - The budget step should depend on the step that decides the format/activities, so money follows the plan.
 - Be realistic for India: INR, local vendors, typical costs for the city if given.
+- If the event type is unclear, misspelled or nonsense, plan a generic small social gathering and say "Assumed a general gathering" in the summary. If it is written in another language, understand it and plan in English.
 - ${DATA_RULE}
 
 OUTPUT FORMAT

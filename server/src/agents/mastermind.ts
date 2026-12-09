@@ -39,6 +39,7 @@ export function planSteps(
     prompt: buildMastermindPrompt(input, today),
     schema: mastermindPlanSchema,
     temperature: 0.3,
+    tier: 'reasoning',
     signal,
   });
 }

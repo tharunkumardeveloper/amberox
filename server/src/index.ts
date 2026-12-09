@@ -5,11 +5,11 @@ import { createGeminiClient } from './lib/llm.js';
 /** Entry point: validate env, wire the Gemini client and start listening. */
 function main() {
   const config = loadConfig();
-  const llm = createGeminiClient(config.geminiApiKey, config.geminiModel);
+  const llm = createGeminiClient(config.geminiApiKey, config.geminiModels);
   const app = createApp({ config, llm });
   app.listen(config.port, () => {
     console.info(
-      `Amberox API listening on :${config.port} (model ${config.geminiModel}, CORS ${config.allowedOrigins.join(', ')})`,
+      `Amberox API listening on :${config.port} (models ${llm.model}, CORS ${config.allowedOrigins.join(', ')})`,
     );
   });
 }

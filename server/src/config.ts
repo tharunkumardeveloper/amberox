@@ -1,13 +1,24 @@
 import { z } from 'zod';
+import type { GeminiModels } from './lib/llm.js';
 
-/** Default Gemini model. gemini-2.5-flash is closed to new API keys, so we use the current Flash. */
+/**
+ * Default Gemini models. gemini-2.5-flash is closed to new API keys, so we use
+ * the current Flash for reasoning (Mastermind, Devil's Advocate) and Flash-Lite
+ * for Workhorse. Each model has its own free-tier quota, so they also act as
+ * fallbacks for each other.
+ */
 export const DEFAULT_MODEL = 'gemini-3.5-flash';
+export const DEFAULT_WORKER_MODEL = 'gemini-3.5-flash-lite';
+export const DEFAULT_FALLBACK_MODELS =
+  'gemini-3.5-flash-lite,gemini-3.5-flash,gemini-3.1-flash-lite';
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.coerce.number().int().positive().default(8080),
   GEMINI_API_KEY: z.string().min(10, 'GEMINI_API_KEY is required'),
   GEMINI_MODEL: z.string().min(1).default(DEFAULT_MODEL),
+  GEMINI_WORKER_MODEL: z.string().min(1).default(DEFAULT_WORKER_MODEL),
+  GEMINI_FALLBACK_MODELS: z.string().default(DEFAULT_FALLBACK_MODELS),
   /** Comma-separated list of allowed browser origins (CORS). */
   FRONTEND_URL: z.string().default('http://localhost:5173'),
   N8N_WEBHOOK_URL: z
@@ -21,7 +32,7 @@ export interface AppConfig {
   nodeEnv: 'development' | 'production' | 'test';
   port: number;
   geminiApiKey: string;
-  geminiModel: string;
+  geminiModels: GeminiModels;
   allowedOrigins: string[];
   n8nWebhookUrl?: string;
   n8nSecret?: string;
@@ -39,7 +50,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     nodeEnv: e.NODE_ENV,
     port: e.PORT,
     geminiApiKey: e.GEMINI_API_KEY,
-    geminiModel: e.GEMINI_MODEL,
+    geminiModels: {
+      reasoning: e.GEMINI_MODEL,
+      fast: e.GEMINI_WORKER_MODEL,
+      fallbacks: e.GEMINI_FALLBACK_MODELS.split(',')
+        .map((m) => m.trim())
+        .filter(Boolean),
+    },
     allowedOrigins: e.FRONTEND_URL.split(',')
       .map((o) => o.trim().replace(/\/$/, ''))
       .filter(Boolean),

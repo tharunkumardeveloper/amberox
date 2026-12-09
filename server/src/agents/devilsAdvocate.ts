@@ -56,6 +56,7 @@ export async function reviewPlan(
       prompt: buildReviewPrompt(ctx.input, ctx.today, draft, findings),
       schema: reviewOutputSchema,
       temperature: 0.3,
+      tier: 'reasoning',
       signal: ctx.signal,
     });
     risks = review.risks;

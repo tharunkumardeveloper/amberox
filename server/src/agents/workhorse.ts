@@ -39,6 +39,7 @@ export async function executeStep(
     prompt: buildStepPrompt(ctx.input, ctx.today, step, ctx.constraints, draft),
     schema: workhorseOutputSchema(step.output),
     temperature: 0.4,
+    tier: 'fast',
     signal: ctx.signal,
   });
 }
@@ -57,6 +58,7 @@ export async function reviseSection(
     prompt: buildRevisionPrompt(ctx.input, ctx.today, section, current, feedback, ctx.constraints),
     schema: revisionOutputSchema(section),
     temperature: 0.2,
+    tier: 'fast',
     signal: ctx.signal,
   });
 }

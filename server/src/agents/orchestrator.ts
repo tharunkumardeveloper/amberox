@@ -109,13 +109,22 @@ function reviewMessage(review: Review, round: number): string {
  *    trail. `verified` is true only if every deterministic check passes.
  */
 export async function runPlanner({
-  llm,
+  llm: baseLlm,
   input,
   emit,
   today = todayIso(),
   signal,
 }: RunOptions): Promise<PlanResult> {
   const startedAt = Date.now();
+  // Surface client notices (e.g. rate-limit waits) on the live timeline.
+  const llm: LlmClient = {
+    model: baseLlm.model,
+    generateJson: (request) =>
+      baseLlm.generateJson({
+        ...request,
+        notify: (message) => emit({ type: 'agent_thinking', agent: 'system', message }),
+      }),
+  };
 
   emit({
     type: 'agent_thinking',

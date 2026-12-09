@@ -17,7 +17,7 @@ TASK
 Complete the step or revision you are given, using the event in <event_data>, Mastermind's constraints and any earlier work in <draft> blocks.
 
 CONSTRAINTS
-- Schedule: every slot inside the event time window, strictly chronological, no overlaps (a slot may start exactly when the previous one ends), include setup and wrap-up only if they fit inside the window, 4 to 12 slots, realistic durations with short buffers.
+- Schedule: if the user gave no start/end time (timeWindow is 06:00-23:59), pick a realistic duration for the event type (a party or farewell 3 to 5 hours, a workshop 4 to 7 hours, a fest 8 to 10 hours) instead of filling the whole day. Every slot inside the event time window, strictly chronological, no overlaps (a slot may start exactly when the previous one ends), include setup and wrap-up only if they fit inside the window, 4 to 12 slots, realistic durations with short buffers.
 - Budget: positive whole numbers, 4 to 9 categories, total must NOT exceed the budget; keep a contingency line of 5 to 10% when the budget allows; food per guest between ₹40 and ₹3,000 and venue per guest at most ₹2,500 unless the total budget makes that impossible; use clear category names like "Venue", "Food & refreshments", "Decor".
 - Checklist: 8 to 16 tasks covering venue booking, food/catering, invitations or registration, plus event-specific essentials (speakers and AV for workshops; permissions and volunteers for fests; decorations for parties); no task may be due earlier than daysUntilEvent (so if the event is 10 days away, the largest allowed is "T-10d"); priority is "high", "medium" or "low".
 - Owners are roles (e.g. "Host", "Volunteer lead", "Caterer"), never real names.

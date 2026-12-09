@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_REVISION_ROUNDS, runPlanner } from '../src/agents/orchestrator.js';
 import { AgentOutputError, callAgentJson } from '../src/lib/agentJson.js';
+import { withModelFallback } from '../src/lib/llm.js';
 import { mastermindOutputSchema } from '../src/schemas/plan.js';
 import type { NewEvent } from '../src/types.js';
 import {
@@ -34,18 +35,50 @@ describe('agent JSON parsing', () => {
     expect(llm.calls).toHaveLength(1);
   });
 
-  it('retries exactly once with the validation error when the first answer is invalid', async () => {
-    const llm = fakeLlm((_req, i) => (i === 0 ? '{"summary": "oops"' : mastermindAnswer));
-    const result = await call(llm);
-    expect(result.summary).toBe(mastermindAnswer.summary);
-    expect(llm.calls).toHaveLength(2);
-    expect(llm.calls[1].prompt).toContain('YOUR PREVIOUS ANSWER WAS REJECTED');
+  it('retries exactly once with the validation error, then gives up with AgentOutputError', async () => {
+    const recovering = fakeLlm((_req, i) => (i === 0 ? '{"summary": "oops"' : mastermindAnswer));
+    expect((await call(recovering)).summary).toBe(mastermindAnswer.summary);
+    expect(recovering.calls).toHaveLength(2);
+    expect(recovering.calls[1].prompt).toContain('YOUR PREVIOUS ANSWER WAS REJECTED');
+
+    const broken = fakeLlm(() => ({ summary: 'no steps here' }));
+    await expect(call(broken)).rejects.toBeInstanceOf(AgentOutputError);
+    expect(broken.calls).toHaveLength(2);
   });
 
-  it('gives up with AgentOutputError after two invalid answers', async () => {
-    const llm = fakeLlm(() => ({ summary: 'no steps here' }));
-    await expect(call(llm)).rejects.toBeInstanceOf(AgentOutputError);
-    expect(llm.calls).toHaveLength(2);
+  it('falls back to the next Gemini model on a 429 and waits once when all are rate-limited', async () => {
+    const models = { reasoning: 'flash', fast: 'lite', fallbacks: ['lite', 'flash'] };
+    const tried: string[] = [];
+    const client = withModelFallback(async (model) => {
+      tried.push(model);
+      if (model === 'flash') throw new Error('429 RESOURCE_EXHAUSTED');
+      return '{"ok":true}';
+    }, models);
+    expect(await client.generateJson({ system: '', prompt: '', jsonSchema: {} })).toBe(
+      '{"ok":true}',
+    );
+    expect(tried).toEqual(['flash', 'lite']);
+
+    const waits: number[] = [];
+    const notices: string[] = [];
+    const exhausted = withModelFallback(
+      async () => {
+        throw new Error('429 quota exceeded. Please retry in 3.2s.');
+      },
+      models,
+      async (ms) => {
+        waits.push(ms);
+      },
+    );
+    const failure = exhausted.generateJson({
+      system: '',
+      prompt: '',
+      jsonSchema: {},
+      notify: (m) => notices.push(m),
+    });
+    await expect(failure).rejects.toMatchObject({ rateLimited: true });
+    expect(waits).toEqual([3700]);
+    expect(notices[0]).toContain('waiting 4s');
   });
 });
 

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { LlmClient } from './llm.js';
+import { LlmError, type LlmClient, type ModelTier } from './llm.js';
 
 /** Thrown when an agent still returns unusable output after its one retry. */
 export class AgentOutputError extends Error {
@@ -64,6 +64,7 @@ export interface AgentCall<T> {
   prompt: string;
   schema: z.ZodType<T>;
   temperature?: number;
+  tier?: ModelTier;
   signal?: AbortSignal;
 }
 
@@ -87,10 +88,13 @@ export async function callAgentJson<T>(call: AgentCall<T>): Promise<T> {
         prompt,
         jsonSchema,
         temperature: call.temperature,
+        tier: call.tier,
         signal: call.signal,
       });
     } catch (error) {
-      if (attempt === MAX_ATTEMPTS || call.signal?.aborted) throw error;
+      // Rate limits were already waited out inside the client; don't hammer the API again.
+      const rateLimited = error instanceof LlmError && error.rateLimited;
+      if (attempt === MAX_ATTEMPTS || rateLimited || call.signal?.aborted) throw error;
       continue;
     }
     const parsed = parseAgentJson(text, call.schema);

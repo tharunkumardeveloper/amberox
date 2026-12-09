@@ -26,7 +26,7 @@ export function friendlyError(error: unknown): string {
     return 'The AI returned an unusable answer twice in a row. Please try again, or simplify your notes.';
   }
   if (error instanceof LlmError) {
-    return /429|RESOURCE_EXHAUSTED|quota/i.test(error.message)
+    return error.rateLimited
       ? 'The AI service is busy right now (rate limit). Please wait a minute and try again.'
       : 'We could not reach the AI service. Please try again in a moment.';
   }
