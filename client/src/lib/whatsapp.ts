@@ -1,5 +1,5 @@
 import { dueLabel, formatDate } from './format';
-import type { ChecklistItem, EventInput } from '../types';
+import type { ChecklistItem, EventInput, ScheduleItem } from '../types';
 
 /** Checklist task text → the person it is assigned to. */
 export type Assignments = Record<string, string>;
@@ -41,4 +41,19 @@ const dueOrder = (due: string) => Number(/T-(\d+)d/.exec(due)?.[1] ?? 0);
 /** WhatsApp "click to chat" link that opens with the message filled in (no API, no number). */
 export function whatsappLink(message: string): string {
   return `https://wa.me/?text=${encodeURIComponent(message)}`;
+}
+
+/** The day's agenda as a WhatsApp message for guests or the team. */
+export function buildAgendaMessage(input: EventInput, schedule: ScheduleItem[]): string {
+  const where = input.city ? ` in ${input.city}` : '';
+  return [
+    `*${input.eventType}*: ${formatDate(input.date)}${where}`,
+    '',
+    '*Agenda*',
+    ...[...schedule]
+      .sort((a, b) => a.time_start.localeCompare(b.time_start))
+      .map((s) => `${s.time_start}–${s.time_end}  ${s.activity}`),
+    '',
+    'See you there!',
+  ].join('\n');
 }

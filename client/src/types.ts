@@ -209,3 +209,14 @@ export interface IntakeResponse {
   /** Fields this turn changed (the UI flashes them). */
   changed: BriefField[];
 }
+
+/** Result of an edit in the organiser's own words (POST /api/edit). */
+export interface EditResult {
+  schedule: ScheduleItem[];
+  budget: BudgetItem[];
+  checklist: ChecklistItem[];
+  checks: CheckResult[];
+  verified: boolean;
+  readiness: Readiness;
+  changes: { section: Section; changes: string }[];
+}

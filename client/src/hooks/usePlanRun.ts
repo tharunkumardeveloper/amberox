@@ -144,5 +144,10 @@ export function usePlanRun() {
     }));
   }, []);
 
-  return { state, start, startExample, cancel, reset, loadPlan };
+  /** Applies an edit made after the run (e.g. "move lunch to 1 pm") to the finished plan. */
+  const updateResult = useCallback((patch: Partial<PlanResult>) => {
+    setState((prev) => (prev.result ? { ...prev, result: { ...prev.result, ...patch } } : prev));
+  }, []);
+
+  return { state, start, startExample, cancel, reset, loadPlan, updateResult };
 }

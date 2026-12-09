@@ -104,6 +104,7 @@ describe('accessibility (axe-core)', () => {
         onEmail={async () => 'ok'}
         onNewPlan={() => {}}
         onReplan={() => {}}
+        onEdited={() => {}}
       />,
     );
     for (const tab of ['Schedule', 'Budget', 'Checklist', 'Stress test', 'Day-of', 'Audit trail']) {

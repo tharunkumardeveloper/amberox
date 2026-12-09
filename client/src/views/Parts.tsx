@@ -66,6 +66,7 @@ export function PlanPanel({ ctx, onNewPlan }: { ctx: ViewContext; onNewPlan: () 
       onEmail={(email) => emailResult(email, state.result)}
       onNewPlan={onNewPlan}
       onReplan={app.replanWith}
+      onEdited={app.applyEdit}
     />
   );
 }

@@ -10,6 +10,7 @@ import { EXAMPLE_INPUT } from './lib/recordedRun.js';
 import { createEmailRouter } from './routes/email.js';
 import { createIntakeRouter } from './routes/intake.js';
 import { createPlanRouter } from './routes/plan.js';
+import { createEditRouter } from './routes/edit.js';
 import { createStressRouter } from './routes/stress.js';
 
 export interface AppDeps {
@@ -73,6 +74,7 @@ export function createApp({
   );
   app.use('/api', createIntakeRouter({ llm, today }));
   app.use('/api', createStressRouter({ llm, today }));
+  app.use('/api', createEditRouter({ llm, today }));
   app.use('/api', express.json({ limit: '8kb' }), createPlanRouter({ llm, today, replayDelayMs }));
 
   if (staticDir) {

@@ -87,6 +87,11 @@ export function useAppController() {
     retry: () => (state.recorded ? runRecorded() : state.input ? runLive(state.input) : undefined),
     run,
     setPrevious,
+    /** An edit in the organiser's own words: keep the old plan for the diff, then apply. */
+    applyEdit: (patch: Partial<PlanResult>) => {
+      setPrevious(state.result ?? undefined);
+      run.updateResult(patch);
+    },
   };
 }
 

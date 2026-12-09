@@ -5,6 +5,7 @@
  *   to. Mobile: the same pieces stacked, with the tab bar sticky.
  */
 import { RecordedBanner } from '../LiveStage';
+import { EditPanel } from './EditPanel';
 import { PlanActions } from './PlanActions';
 import { PlanSummary } from './PlanSummary';
 import { PlanTabs } from './PlanTabs';
@@ -26,6 +27,8 @@ export interface PlanViewProps {
   onEmail: (email: string) => Promise<string>;
   onNewPlan: () => void;
   onReplan: (input: EventInput) => void;
+  /** Applies an edit made in the organiser's own words. */
+  onEdited: (patch: Partial<PlanResult>) => void;
 }
 
 /** The finished, checked plan. */
@@ -40,6 +43,7 @@ export function PlanView(props: PlanViewProps) {
       <aside className="thin-scroll flex flex-col gap-3 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
         {recorded ? <RecordedBanner onRunLive={props.onRunLive} /> : null}
         <PlanSummary plan={plan} cached={props.cached} recorded={recorded} />
+        <EditPanel plan={plan} onEdited={props.onEdited} />
         <PlanActions
           plan={plan}
           emailEnabled={props.emailEnabled}

@@ -4,6 +4,7 @@
  *   device, and email + Google Calendar through the n8n workflow.
  */
 import { useState } from 'react';
+import { buildAgendaMessage, whatsappLink } from '../../lib/whatsapp';
 import { useToast } from '../../hooks/useToast';
 import { downloadIcs } from '../../lib/ics';
 import { planToText } from '../../lib/planText';
@@ -85,6 +86,14 @@ export function PlanActions({ plan, emailEnabled, onSave, onEmail, onNewPlan }: 
         <button type="button" className={ACTION} onClick={() => downloadIcs(plan)}>
           .ics
         </button>
+        <a
+          className={ACTION}
+          href={whatsappLink(buildAgendaMessage(plan.input, plan.schedule))}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Agenda on WhatsApp
+        </a>
         <button
           type="button"
           className={ACTION}
