@@ -19,14 +19,14 @@ Amberox is a public web app that sends user text to an AI model, so the two main
 | Secrets | `GEMINI_API_KEY`, `GROQ_API_KEY`, `N8N_SECRET` live only in server environment variables, validated at startup. The browser never sees them. `.env*` files are git-ignored; only `.env.example` files (empty values) are committed. | `server/src/config.ts`, `.gitignore` |
 | Firebase | The Firebase web config (`VITE_FIREBASE_*`) is public by design; access is enforced by **Firestore security rules**: a signed-in user can read, create and delete only `users/{their uid}/plans/*`, documents are schema-checked, updates are denied, everything else is denied. | `firestore.rules` |
 | Optional n8n email | The server forwards only a whitelisted subset of the plan (zod-stripped) to the webhook with a shared-secret header (`X-Amberox-Secret`), 15 s timeout, and a graceful 503/502 if n8n is missing or down. | `server/src/routes/email.ts` |
-| Client | No secrets in the bundle, no `dangerouslySetInnerHTML`, all model text rendered as plain text by React. Vercel adds `X-Content-Type-Options`, `Referrer-Policy` and `X-Frame-Options` headers. | `client/vercel.json` |
+| Client | No secrets in the bundle, no `dangerouslySetInnerHTML`, all model text rendered as plain text by React. Vercel adds `X-Content-Type-Options`, `Referrer-Policy` and `X-Frame-Options` headers. | `vercel.json` |
 | Supply chain | Few dependencies; lockfiles committed; CI runs lint and tests on every push. | `.github/workflows/ci.yml` |
 
 ## Secret hygiene checklist (run before every commit)
 
 1. `git diff --cached` contains no API keys (`AIza…`, `AQ.…`, `gsk_…`), tokens or `.env` files.
 2. Only `.env.example` files are tracked: `git ls-files | grep -i env`.
-3. Keys are set in the Render / Vercel dashboards, never in code.
+3. Keys are set as Vercel environment variables (type Secret), never in code; `.vercelignore` keeps local `.env` files out of CLI uploads.
 
 ## Reporting a vulnerability
 
@@ -39,4 +39,5 @@ Google AI Studio / Groq console / Firebase console and redeploy.
 - Restrict the Gemini key in Google Cloud console to the Generative Language API only.
 - Firebase Authentication → Authorized domains: add only the Vercel domain.
 - Publish `firestore.rules` (`firebase deploy --only firestore:rules`) before enabling saving.
-- Set `FRONTEND_URL` on Render to the exact Vercel origin so CORS rejects every other site.
+- The API is served from the same origin as the web app (Vercel Function), so browsers on other sites get no CORS headers and cannot call it from their pages.
+- Rate limits are in-memory per function instance (fine for a demo; use a shared store such as Redis for strict global limits).

@@ -31,7 +31,7 @@
 | **Mastermind outputs a real dependency graph** (`id`, `dependsOn`, `output`). | The graph is validated (Kahn's algorithm), drives execution order (independent steps run in parallel) and is what the UI draws. |
 | **Devil's Advocate = code first, AI second.** | Round 0: 5 validators + one Gemini review for soft risks (weather backup, buffers, vendor confirmation). Later rounds re-check with code only, so fixes are verified without extra calls. |
 | **Bounded loop (max 2 revision rounds).** | Prevents runaway cost; unresolved issues stay visible in the audit trail and the badge is withheld. |
-| **Server-Sent Events over a POST stream.** | One request, live updates, works through Render's proxy with a heartbeat; no WebSocket infrastructure. |
+| **Server-Sent Events over a POST stream.** | One request, live updates, streams natively from a Vercel Function (Node runtime) with a heartbeat; no WebSocket infrastructure. |
 | **Graph = pure function of the event log.** | `buildGraph(events, upTo)` on the client means the graph grows live and can be **replayed** step by step with a scrubber, with no extra server state. |
 | **Per-role models + fallback chain.** | Flash for reasoning (Mastermind, Devil's Advocate), Flash-Lite for item filling (Workhorse). Each model has its own free-tier quota (5 req/min), so this is faster and survives 429s. |
 | **Schema twice.** | JSON Schema in the Gemini request (`responseJsonSchema`), zod validation after; one retry with the exact error; then a friendly message. |
@@ -50,7 +50,7 @@
 | Frontend | React 19 + Vite 8 + TypeScript + Tailwind CSS 4 | Fast builds, small bundles, typed components, utility CSS with a CSS-first theme. Deploys on Vercel as a static SPA. |
 | Graph | `@xyflow/react` (React Flow) | Accessible, zoomable node graph with custom nodes; lazy-loaded. |
 | Charts | Hand-written SVG | A donut and bars do not justify a chart library; keeps the bundle small. |
-| Backend | Node 22 + Express 5 + TypeScript | Small, well-known, easy SSE; deploys on Render free tier. |
+| Backend | Node 22 + Express 5 + TypeScript, run as a Vercel Function | Small, well-known, easy SSE; the same app runs locally (`index.ts`) and on Vercel (`vercel.ts`). |
 | AI | Gemini (`@google/genai`), `gemini-3.5-flash` + `gemini-3.5-flash-lite` | Google service required by the brief; `gemini-2.5-flash` is closed to new keys, so the current Flash is used (configurable). |
 | Chat + fallback | Groq `openai/gpt-oss-120b` / `20b` (OpenAI-compatible API via `fetch`, `json_schema` output) | ~1 s replies make the concierge feel like a chat; separate quota backs up Gemini. No SDK needed. |
 | Validation | zod 4 | One schema for runtime validation, TypeScript types and the JSON Schema sent to Gemini. |
@@ -76,7 +76,8 @@ amberox/
 │  │  ├─ lib/                    # api, sse parser, graph builder, brief, ics, planText, firebase, plans
 │  │  └─ types.ts                # mirror of the server contract
 │  └─ vercel.json                # SPA rewrite + security headers
-├─ server/                       # Express API → Render
+├─ api/index.js                 # Vercel Function: re-exports the compiled Express app
+├─ server/                       # Express API (local: index.ts · Vercel: vercel.ts)
 │  ├─ src/
 │  │  ├─ agents/                 # mastermind, workhorse, devilsAdvocate, orchestrator (the loop), concierge
 │  │  ├─ prompts/                # one system prompt per agent + user-turn builders
@@ -89,7 +90,8 @@ amberox/
 │  │  ├─ app.ts / config.ts / index.ts / types.ts
 │  └─ tests/                     # 15 Vitest tests
 ├─ n8n/send-plan.json            # optional workflow export
-├─ firestore.rules · firebase.json · render.yaml
+├─ vercel.json · .vercelignore · package.json (root build)
+├─ firestore.rules · firebase.json
 └─ README.md · implementation.md · PROMPTS.md · SECURITY.md
 ```
 
@@ -207,29 +209,32 @@ npm install
 npm run dev                 # http://localhost:5173
 ```
 
-## 10. Deploy (GitHub → Render and Vercel)
+## 10. Deploy on Vercel
 
-**API on Render**
+Live at **https://amberox.vercel.app**: one Vercel project serves the SPA and the API on the same
+origin.
 
-1. Push the repo to GitHub (branch `main`).
-2. Render → New → **Blueprint** → pick the repo (uses `render.yaml`), or New → Web Service with
-   Root Directory `server`, Build `npm ci && npm run build`, Start `npm start`, Health check
-   path `/health`, Node 22.
-3. Environment: `GEMINI_API_KEY`, `GROQ_API_KEY` (optional but recommended: fast chat +
-   fallback), `FRONTEND_URL` (your Vercel URL, e.g. `https://amberox.vercel.app`), optional
-   `N8N_WEBHOOK_URL`, `N8N_SECRET`.
-4. Deploy and open `https://<service>.onrender.com/health` → `{"status":"ok"}`.
-5. Optional: point an uptime pinger (e.g. cron-job.org or UptimeRobot) at `/health` every 10
-   minutes so the free instance stays warm.
-6. Recommended: in Google Cloud console restrict the Gemini key to the Generative Language API.
+- `vercel.json`: `installCommand` installs `server/` and `client/`; `buildCommand` (root
+  `package.json`) compiles the server with `tsc` and builds the client with Vite; output
+  `client/dist`; `/api/*` and `/health` rewrite to the function; everything else falls back to
+  `index.html`; security headers; `api/index.js` gets `maxDuration: 300`.
+- `api/index.js` re-exports `server/dist/vercel.js`, which builds the Express app once per
+  instance (Fluid Compute reuses it across requests). SSE streams on the Node runtime without
+  buffering (verified on production: events arrive progressively).
+- `.vercelignore` excludes `.env*`, `node_modules`, `dist` and scratch files from CLI uploads.
 
-**Web app on Vercel**
+Steps:
 
-1. Vercel → Add New → Project → import the repo.
-2. **Root Directory: `client`**, Framework: Vite (auto), Build `npm run build`, Output `dist`.
-3. Environment: `VITE_API_URL=https://<service>.onrender.com`, and the six `VITE_FIREBASE_*`
-   values from Firebase console → Project settings → Your apps → Web app.
-4. Deploy. Then set Render's `FRONTEND_URL` to the final Vercel URL (comma-separate several).
+1. `npx vercel login`, then `npx vercel link --project amberox` (or import the repo in the
+   dashboard with Root Directory = repo root).
+2. Environment (Production): `GEMINI_API_KEY`, `GROQ_API_KEY` (recommended), `VITE_FIREBASE_*`
+   (six values), optional `N8N_WEBHOOK_URL`, `N8N_SECRET`.
+3. `npx vercel deploy --prod`, then open `/health` → `{"status":"ok"}` and `/api/config`.
+4. Optional: connect the GitHub repo in Vercel so every push to `main` deploys.
+5. Recommended: in Google Cloud console restrict the Gemini key to the Generative Language API.
+
+Note: rate limits and the replay cache are in-memory, so they apply per function instance. That is
+fine for a demo; a shared store (e.g. Redis) would make them global.
 
 **Firebase**
 
@@ -241,7 +246,7 @@ npm run dev                 # http://localhost:5173
 
 **n8n (optional)**: import `n8n/send-plan.json`, create a *Header Auth* credential named
 `X-Amberox-Secret` with your secret, connect Gmail and Google Calendar OAuth credentials,
-activate, and set `N8N_WEBHOOK_URL` (production webhook URL) and `N8N_SECRET` on Render.
+activate, and set `N8N_WEBHOOK_URL` (production webhook URL) and `N8N_SECRET` in Vercel.
 
 ## 11. Assumptions
 

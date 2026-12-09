@@ -15,7 +15,7 @@
   <a href="implementation.md">Implementation notes</a> ·
   <a href="PROMPTS.md">Prompts &amp; iteration log</a> ·
   <a href="SECURITY.md">Security</a> ·
-  <a href="https://amberox-api.onrender.com/health">API health</a>
+  <a href="https://amberox.vercel.app/health">API health</a>
 </p>
 
 > **In one minute**
@@ -96,7 +96,7 @@ sends back their **exact** findings ("Line items add up to ₹52,000, which is �
 sequenceDiagram
     autonumber
     participant B as Browser (React)
-    participant A as API (Express on Render)
+    participant A as API (Express, Vercel Function)
     participant Q as Groq
     participant G as Gemini
     B->>A: POST /api/intake {messages, brief}
@@ -127,11 +127,9 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    subgraph Vercel["Vercel (static)"]
-        UI["React 19 + Vite + Tailwind<br/>chat · live stage · plan"]
-    end
-    subgraph Render["Render (Node 22)"]
-        API["Express 5 API<br/>helmet · CORS · rate limits · zod"]
+    subgraph Vercel["Vercel: one project, one origin (amberox.vercel.app)"]
+        UI["Static SPA: React 19 + Vite + Tailwind<br/>chat · live stage · plan"]
+        API["/api/* → Vercel Function (Node 22)<br/>Express 5 · helmet · rate limits · zod · SSE"]
         CACHE[("15-min<br/>replay cache")]
         REC[("Recorded<br/>real run")]
     end
@@ -200,7 +198,7 @@ Each feature started as a **"How might we…?"** question. The answer is how it 
 | Catch forgotten items | Essentials per event type + due-date feasibility | `server/src/validators/checklist.ts` |
 | "A single AI may not catch its own mistakes" | Verification by code, not by the model; Verified badge rule | `server/src/validators/index.ts`, `VerifiedBadge.tsx` |
 | Practical, checked, ready to use | Audit trail, copy / print / .ics / save / email | `AuditTrail.tsx`, `PlanView.tsx`, `client/src/lib/ics.ts` |
-| Build and deploy a web app | Vercel (client) + Render (API with `/health`) | `client/vercel.json`, `render.yaml` |
+| Build and deploy a web app | Live on **Vercel**: static SPA + the Express API as a Vercel Function on the same origin (`/api/*`, `/health`) | `vercel.json`, `api/index.js`, `server/src/vercel.ts` |
 
 ## Google services
 
@@ -226,7 +224,7 @@ Full details are in **[SECURITY.md](SECURITY.md)**. Highlights:
   The concierge only *proposes* fields, and each one is re-validated (`sanitizeBrief`).
 - **helmet**, **CORS limited to `FRONTEND_URL`**, **express-rate-limit** (global plus per route; the 13th plan request in 10 minutes gets 429, which is tested), small body limits: `server/src/app.ts`, `server/src/routes/*.ts`.
 - **API keys are server-side only** (Gemini, Groq, n8n secret), and env is validated at startup: `server/src/config.ts`. `.env*` files are git-ignored.
-- **Firestore rules**: owner-only read, create and delete, with schema-checked documents: `firestore.rules`. Vercel adds security headers: `client/vercel.json`.
+- **Firestore rules**: owner-only read, create and delete, with schema-checked documents: `firestore.rules`. Vercel adds security headers: `vercel.json`.
 
 ## Accessibility
 
@@ -289,7 +287,6 @@ Manual and live checks are logged in [PROMPTS.md §4–5](PROMPTS.md#4-iteration
   <img alt="Prettier" src="https://img.shields.io/badge/Prettier-1a2b34?style=for-the-badge&logo=prettier&logoColor=f7b93e" />
   <img alt="GitHub Actions" src="https://img.shields.io/badge/GitHub_Actions-2088ff?style=for-the-badge&logo=githubactions&logoColor=white" />
   <img alt="Vercel" src="https://img.shields.io/badge/Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white" />
-  <img alt="Render" src="https://img.shields.io/badge/Render-46e3b7?style=for-the-badge&logo=render&logoColor=black" />
   <img alt="n8n" src="https://img.shields.io/badge/n8n_(optional)-ea4b71?style=for-the-badge&logo=n8n&logoColor=white" />
 </p>
 
@@ -299,7 +296,7 @@ Server runtime dependencies: `express`, `@google/genai`, `zod`, `helmet`, `cors`
 
 | Method & path | Purpose | Limits |
 | --- | --- | --- |
-| `GET /health` | Liveness for Render / uptime pings | global 300 / 15 min |
+| `GET /health` (also `/api/health`) | Liveness for uptime checks | global 300 / 15 min |
 | `GET /api/config` | `{ emailEnabled, chatEnabled, model, exampleInput }` | global |
 | `POST /api/intake` | Concierge turn: `{ messages, brief }` → `{ reply, brief, missing, ready, suggestions, changed }` | 40 / 10 min, 24 KB |
 | `POST /api/plan` | Validated brief → **Server-Sent Events** stream of the agent run | 12 / 10 min, 8 KB |
@@ -335,33 +332,35 @@ cd client && npm run lint && npm test && npm run build
 | Variable | Where | Required | Purpose |
 | --- | --- | --- | --- |
 | `GEMINI_API_KEY` | server | ✅ | Gemini API key (server-side only) |
-| `FRONTEND_URL` | server | ✅ (prod) | Allowed CORS origin(s), comma-separated, e.g. `https://amberox.vercel.app` |
+| `FRONTEND_URL` | server | – | Extra allowed CORS origin(s) for local dev; production is same-origin so CORS is not needed |
 | `GROQ_API_KEY` | server | – | Enables the fast Groq concierge and the last-resort fallback (without it, chat uses Gemini) |
 | `GROQ_MODELS` | server | – | Default `openai/gpt-oss-120b,openai/gpt-oss-20b` (first = concierge) |
 | `GEMINI_MODEL` / `GEMINI_WORKER_MODEL` | server | – | Defaults `gemini-3.5-flash` / `gemini-3.5-flash-lite` |
 | `GEMINI_FALLBACK_MODELS` | server | – | Chain tried on 429 (default `gemini-3.5-flash-lite,gemini-3.5-flash,gemini-3.1-flash-lite`) |
 | `N8N_WEBHOOK_URL`, `N8N_SECRET` | server | – | Optional "Email me this plan" (hidden in the UI when not set) |
-| `PORT` | server | – | Default 8080 (Render sets it) |
-| `VITE_API_URL` | client | ✅ | Base URL of the API, no trailing slash |
+| `PORT` | server | – | Local dev only (default 8080) |
+| `VITE_API_URL` | client | – | Only for local dev (`http://localhost:8080`); in production the API is same-origin |
 | `VITE_FIREBASE_*` (API key, auth domain, project id, storage bucket, sender id, app id) | client | – | Firebase web config; leave empty to disable saving |
 
 Templates: `server/.env.example`, `client/.env.example`.
 
 ## Deployment
 
-1. **API → Render**: New → Blueprint (uses `render.yaml`), or a Web Service with Root Directory
-   `server`, Build `npm ci && npm run build`, Start `npm start`, Health check `/health`, Node 22.
-   Set `GEMINI_API_KEY`, `GROQ_API_KEY` and `FRONTEND_URL`.
-2. **Web → Vercel**: import the repo with **Root Directory `client`** (Vite preset, output `dist`).
-   Set `VITE_API_URL` (the Render URL) and the `VITE_FIREBASE_*` values.
-3. **Firebase**: enable Google sign-in, add the Vercel domain to Authorized domains, and publish
-   `firestore.rules`.
-4. **Keep it warm (optional)**: ping `GET /health` every 10 minutes (for example with cron-job.org) so the free
-   Render instance does not sleep.
-5. **n8n (optional)**: import `n8n/send-plan.json`, add the header-auth secret and Google
-   credentials, activate it, and set `N8N_WEBHOOK_URL` / `N8N_SECRET` on Render.
+Live at **https://amberox.vercel.app**. Everything runs in **one Vercel project**: Vite builds the
+SPA into `client/dist`, and `api/index.js` exposes the same Express app (`server/src/vercel.ts`)
+as a Node.js **Vercel Function** behind `/api/*` and `/health`. SSE streams work natively on the Node runtime, and
+`maxDuration` is 300 s (a full run takes ~10–30 s). Because the API shares the site's origin, no CORS is
+needed and there is no cold-start sleep to work around.
 
-Step-by-step instructions: [implementation.md §10](implementation.md#10-deploy-github--render-and-vercel).
+1. **Vercel**: import the repo (Root Directory = repo root, so `vercel.json` is used) or run
+   `npx vercel deploy --prod`. Set `GEMINI_API_KEY`, optionally `GROQ_API_KEY`, and the
+   `VITE_FIREBASE_*` values. `.vercelignore` keeps local `.env` files out of CLI uploads.
+2. **Firebase**: enable Google sign-in, add `amberox.vercel.app` to Authorized domains, and publish
+   `firestore.rules` (`firebase deploy --only firestore:rules`).
+3. **n8n (optional)**: import `n8n/send-plan.json`, add the header-auth secret and Google
+   credentials, activate it, and set `N8N_WEBHOOK_URL` / `N8N_SECRET` in Vercel. The email button stays hidden until both are set.
+
+Step-by-step instructions: [implementation.md §10](implementation.md#10-deploy-on-vercel).
 
 ---
 
