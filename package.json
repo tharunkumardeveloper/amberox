@@ -2,11 +2,14 @@
   "name": "amberox",
   "private": true,
   "type": "module",
-  "description": "Amberox on Vercel: React client (client/) + Express API as a Vercel Function (api/ → server/).",
+  "description": "Amberox on Vercel: React client (client/) + Express API as a Vercel Function (api/ \u00e2\u2020\u2019 server/).",
   "engines": {
     "node": "22.x"
   },
   "scripts": {
-    "build": "npm run build --prefix server && npm run build --prefix client"
+    "build": "npm run build --prefix server && npm run build --prefix client",
+    "test": "npm test --prefix server && npm test --prefix client",
+    "test:e2e": "node --test tests/e2e/smoke.test.mjs",
+    "lint": "npm run lint --prefix server && npm run lint --prefix client"
   }
 }
