@@ -11,9 +11,8 @@ function main() {
   );
   const app = createApp({ config, llm, staticDir: process.env.STATIC_DIR || undefined });
   app.listen(config.port, () => {
-    console.info(
-      `Amberox API listening on :${config.port} (${config.allowedOrigins.length} allowed origin(s))`,
-    );
+    // No configuration values in logs (they come from the environment).
+    console.info('Amberox API is listening.');
   });
 }
 
