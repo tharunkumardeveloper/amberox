@@ -59,7 +59,7 @@ function contingencyIssues(items: BudgetItem[], totalBudget: number): Issue[] {
 
 function nonPositive(items: BudgetItem[]): Issue[] {
   return items
-    .filter((item) => !(item.amount > 0))
+    .filter((item) => !Number.isFinite(item.amount) || item.amount <= 0)
     .map((item) =>
       issue(
         'budget.non_positive',

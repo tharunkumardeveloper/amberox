@@ -39,6 +39,28 @@ export function cleanText(value: string): string {
 
 const text = (max: number) => z.string().transform(cleanText).pipe(z.string().max(max));
 
+const dateField = (today: () => string) =>
+  z
+    .string()
+    .regex(DATE_RE, 'Date must be YYYY-MM-DD')
+    .refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)), 'Invalid date')
+    .refine((d) => d >= today(), 'Date must be today or later');
+
+const budgetField = z.coerce
+  .number({ error: 'Budget must be a number' })
+  .finite()
+  .positive('Budget must be positive')
+  .max(INPUT_LIMITS.budgetMax, 'Budget is too large')
+  .transform((n) => Math.round(n));
+
+const guestsField = z.coerce
+  .number({ error: 'Guests must be a number' })
+  .int('Guests must be a whole number')
+  .min(INPUT_LIMITS.guestsMin, 'At least 1 guest')
+  .max(INPUT_LIMITS.guestsMax, `At most ${INPUT_LIMITS.guestsMax} guests`);
+
+const timeField = z.string().regex(TIME_RE, 'Use HH:MM (24h)');
+
 /**
  * Builds the event-input schema. `today` is injectable so "date must be today
  * or later" can be tested deterministically.
@@ -47,25 +69,12 @@ export function makeEventInputSchema(today: () => string = todayIso) {
   return z
     .object({
       eventType: text(INPUT_LIMITS.eventTypeMax).pipe(z.string().min(1, 'Event type is required')),
-      date: z
-        .string()
-        .regex(DATE_RE, 'Date must be YYYY-MM-DD')
-        .refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)), 'Invalid date')
-        .refine((d) => d >= today(), 'Date must be today or later'),
-      budget: z.coerce
-        .number({ error: 'Budget must be a number' })
-        .finite()
-        .positive('Budget must be positive')
-        .max(INPUT_LIMITS.budgetMax, 'Budget is too large')
-        .transform((n) => Math.round(n)),
-      guests: z.coerce
-        .number({ error: 'Guests must be a number' })
-        .int('Guests must be a whole number')
-        .min(INPUT_LIMITS.guestsMin, 'At least 1 guest')
-        .max(INPUT_LIMITS.guestsMax, `At most ${INPUT_LIMITS.guestsMax} guests`),
+      date: dateField(today),
+      budget: budgetField,
+      guests: guestsField,
       city: text(INPUT_LIMITS.cityMax).optional(),
-      startTime: z.string().regex(TIME_RE, 'Use HH:MM (24h)').optional(),
-      endTime: z.preprocess(endOfDay, z.string().regex(TIME_RE, 'Use HH:MM (24h)')).optional(),
+      startTime: timeField.optional(),
+      endTime: z.preprocess(endOfDay, timeField).optional(),
       notes: text(INPUT_LIMITS.notesMax).optional(),
     })
     .strict()

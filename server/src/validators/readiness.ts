@@ -56,6 +56,11 @@ function findingDeductions({ checks, audit, risks }: ReadinessInput): Deduction[
   ];
 }
 
+function readinessLabel(score: number): Readiness['label'] {
+  if (score >= 85) return 'Ready to use';
+  return score >= 60 ? 'Nearly ready' : 'Needs work';
+}
+
 /**
  * Deterministic readiness score: starts at 100 and subtracts fixed points per
  * failing check, unresolved issue, warning and AI-flagged risk, plus a small
@@ -73,6 +78,5 @@ export function computeReadiness(plan: ReadinessInput, today: string = todayIso(
   }
   const applied = deductions.filter((d) => d.points > 0);
   const score = Math.max(0, 100 - applied.reduce((sum, d) => sum + d.points, 0));
-  const label = score >= 85 ? 'Ready to use' : score >= 60 ? 'Nearly ready' : 'Needs work';
-  return { score, label, deductions: applied };
+  return { score, label: readinessLabel(score), deductions: applied };
 }

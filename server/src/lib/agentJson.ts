@@ -18,11 +18,14 @@ const schemaCache = new WeakMap<z.ZodType, Record<string, unknown>>();
 export function toResponseSchema(schema: z.ZodType): Record<string, unknown> {
   let json = schemaCache.get(schema);
   if (!json) {
-    const { $schema: _ignored, ...rest } = z.toJSONSchema(schema, {
-      target: 'draft-7',
-      io: 'input',
-      unrepresentable: 'any',
-    });
+    const rest: Record<string, unknown> = {
+      ...z.toJSONSchema(schema, {
+        target: 'draft-7',
+        io: 'input',
+        unrepresentable: 'any',
+      }),
+    };
+    delete rest.$schema;
     json = rest;
     schemaCache.set(schema, json);
   }
@@ -81,26 +84,29 @@ export async function callAgentJson<T>(call: AgentCall<T>): Promise<T> {
   let prompt = call.prompt;
   let lastError = '';
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    let text: string;
-    try {
-      text = await call.llm.generateJson({
-        system: call.system,
-        prompt,
-        jsonSchema,
-        temperature: call.temperature,
-        tier: call.tier,
-        signal: call.signal,
-      });
-    } catch (error) {
-      // Rate limits were already waited out inside the client; don't hammer the API again.
-      const rateLimited = error instanceof LlmError && error.rateLimited;
-      if (attempt === MAX_ATTEMPTS || rateLimited || call.signal?.aborted) throw error;
-      continue;
-    }
+    const text = await askOnce(call, { prompt, jsonSchema }, attempt === MAX_ATTEMPTS);
+    if (text === null) continue;
     const parsed = parseAgentJson(text, call.schema);
     if (parsed.ok) return parsed.data;
     lastError = parsed.error;
     prompt = `${call.prompt}\n\nYOUR PREVIOUS ANSWER WAS REJECTED: ${lastError}\nReturn corrected JSON that matches the schema exactly.`;
   }
   throw new AgentOutputError(call.agent, lastError);
+}
+
+/** One model call. Returns null when a retry makes sense, and rethrows when it doesn't. */
+async function askOnce<T>(
+  call: AgentCall<T>,
+  ask: { prompt: string; jsonSchema: Record<string, unknown> },
+  last: boolean,
+): Promise<string | null> {
+  const { system, temperature, tier, signal } = call;
+  try {
+    return await call.llm.generateJson({ system, temperature, tier, signal, ...ask });
+  } catch (error) {
+    // Rate limits were already waited out inside the client; don't hammer the API again.
+    const rateLimited = error instanceof LlmError && error.rateLimited;
+    if (last || rateLimited || signal?.aborted) throw error;
+    return null;
+  }
 }

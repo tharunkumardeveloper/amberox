@@ -22,9 +22,7 @@ export const EXAMPLE_INPUT: EventInput = (() => {
 /** Delay before each replayed event: the original gap, compressed and clamped. */
 export function replayDelays(
   events: StreamEvent[],
-  speed = 0.5,
-  minMs = 80,
-  maxMs = 1400,
+  { speed = 0.5, minMs = 80, maxMs = 1400 } = {},
 ): number[] {
   return events.map((event, i) =>
     i === 0 ? 0 : Math.min(maxMs, Math.max(minMs, (event.t - events[i - 1].t) * speed)),

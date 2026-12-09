@@ -32,6 +32,41 @@ export interface ReviewContext {
   signal?: AbortSignal;
 }
 
+/** The one AI review: softer risks code cannot see (first round only). */
+async function aiRisks(
+  ctx: ReviewContext,
+  draft: PlanDraft,
+  checks: CheckResult[],
+): Promise<Risk[]> {
+  const findings = checks.flatMap((c) => c.issues);
+  const review = await callAgentJson({
+    agent: "Devil's Advocate",
+    llm: ctx.llm,
+    system: DEVILS_ADVOCATE_SYSTEM,
+    prompt: buildReviewPrompt(ctx, draft, findings),
+    schema: reviewOutputSchema,
+    temperature: 0.3,
+    tier: 'reasoning',
+    signal: ctx.signal,
+  });
+  return review.risks;
+}
+
+/** Why each section goes back to Workhorse: validator errors, then blocking AI risks. */
+function sendBackReasons(blocking: Issue[], risks: Risk[]): Partial<Record<Section, string[]>> {
+  const feedback: Partial<Record<Section, string[]>> = {};
+  const add = (section: Section, line: string) => {
+    feedback[section] = [...(feedback[section] ?? []), line];
+  };
+  for (const issue of blocking) {
+    if (issue.section !== 'graph') add(issue.section, issue.message);
+  }
+  for (const risk of aiBlockingRisks(risks)) {
+    add(risk.section as Section, `${risk.issue} Fix: ${risk.suggestion}`);
+  }
+  return feedback;
+}
+
 /**
  * Devil's Advocate review. Step 1 always runs the deterministic validators in
  * code. Step 2 (only when `withAiReview`, i.e. the first round) asks Gemini for
@@ -43,34 +78,10 @@ export async function reviewPlan(
   draft: PlanDraft,
   withAiReview: boolean,
 ): Promise<Review> {
-  const checks = runAllChecks(draft, ctx.steps, ctx.input, ctx.today);
+  const checks = runAllChecks(draft, ctx);
   const blocking = blockingIssues(checks);
-
-  let risks: Risk[] = [];
-  if (withAiReview) {
-    const findings = checks.flatMap((c) => c.issues);
-    const review = await callAgentJson({
-      agent: "Devil's Advocate",
-      llm: ctx.llm,
-      system: DEVILS_ADVOCATE_SYSTEM,
-      prompt: buildReviewPrompt(ctx.input, ctx.today, draft, findings),
-      schema: reviewOutputSchema,
-      temperature: 0.3,
-      tier: 'reasoning',
-      signal: ctx.signal,
-    });
-    risks = review.risks;
-  }
-
-  const feedback: Partial<Record<Section, string[]>> = {};
-  const add = (section: Section, line: string) => (feedback[section] ??= []).push(line);
-  for (const issue of blocking) {
-    if (issue.section !== 'graph') add(issue.section, issue.message);
-  }
-  for (const risk of aiBlockingRisks(risks)) {
-    add(risk.section as Section, `${risk.issue} Fix: ${risk.suggestion}`);
-  }
-
+  const risks = withAiReview ? await aiRisks(ctx, draft, checks) : [];
+  const feedback = sendBackReasons(blocking, risks);
   const sendBack = SECTIONS.filter((s) => feedback[s]?.length);
   return { checks, blocking, risks, feedback, sendBack, passed: sendBack.length === 0 };
 }

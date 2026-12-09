@@ -1,6 +1,6 @@
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
-import { createLlmClient } from './lib/llm.js';
+import { createLlmClient } from './lib/providers.js';
 
 /**
  * Vercel entry: the same Express app as `index.ts`, exported instead of

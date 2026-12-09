@@ -28,9 +28,7 @@ export const CHECK_LABELS: Record<CheckName, string> = {
  */
 export function runAllChecks(
   draft: PlanDraft,
-  steps: Step[],
-  input: EventInput,
-  today: string = todayIso(),
+  { steps, input, today = todayIso() }: { steps: Step[]; input: EventInput; today?: string },
 ): CheckResult[] {
   const window = {
     start: input.startTime ?? DEFAULT_WINDOW.start,

@@ -24,6 +24,11 @@ const FIELD_NAMES: Record<BriefField, string> = {
   notes: 'notes',
 };
 
+const isBlank = (value: unknown) => value === undefined || value === null || value === '';
+
+const endsBeforeStart = (brief: Record<string, unknown>) =>
+  Boolean(brief.startTime && brief.endTime) && String(brief.endTime) <= String(brief.startTime);
+
 /**
  * Keeps only values that pass the same validators as the event form, so the
  * model can never put an invalid or malicious value into the brief.
@@ -36,16 +41,12 @@ export function sanitizeBrief(
   const brief: Record<string, unknown> = {};
   const rejected: BriefField[] = [];
   for (const field of BRIEF_FIELDS) {
-    const value = raw[field];
-    if (value === undefined || value === null || value === '') continue;
-    const parsed = shape[field].safeParse(value);
-    if (parsed.success && parsed.data !== undefined && parsed.data !== '') {
-      brief[field] = parsed.data;
-    } else {
-      rejected.push(field);
-    }
+    if (isBlank(raw[field])) continue;
+    const parsed = shape[field].safeParse(raw[field]);
+    if (parsed.success && !isBlank(parsed.data)) brief[field] = parsed.data;
+    else rejected.push(field);
   }
-  if (brief.startTime && brief.endTime && String(brief.endTime) <= String(brief.startTime)) {
+  if (endsBeforeStart(brief)) {
     delete brief.endTime;
     rejected.push('endTime');
   }

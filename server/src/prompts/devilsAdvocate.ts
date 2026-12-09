@@ -28,8 +28,7 @@ EXAMPLE
 
 /** User turn for the Devil's Advocate review of the current draft. */
 export function buildReviewPrompt(
-  input: EventInput,
-  today: string,
+  { input, today }: { input: EventInput; today: string },
   draft: PlanDraft,
   findings: Issue[],
 ): string {

@@ -107,9 +107,7 @@ describe('validators', () => {
 
     const all = runAllChecks(
       { schedule: goodSchedule, budget: goodBudget, checklist: goodChecklist },
-      [step('a')],
-      baseInput,
-      TODAY,
+      { steps: [step('a')], input: baseInput, today: TODAY },
     );
     expect(all.every((c) => c.passed)).toBe(true);
   });

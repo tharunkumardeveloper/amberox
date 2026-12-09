@@ -1,5 +1,3 @@
-import { GoogleGenAI, ThinkingLevel } from '@google/genai';
-
 /**
  * Which kind of model a call needs. Mastermind and Devil's Advocate reason
  * about the whole plan ("reasoning"); Workhorse fills in items ("fast"); the
@@ -61,7 +59,6 @@ export interface ModelConfig {
 }
 
 export const GROQ_PREFIX = 'groq:';
-const REQUEST_TIMEOUT_MS = 45_000;
 const MAX_RATE_LIMIT_WAIT_MS = 30_000;
 
 const isRateLimit = (error: unknown) =>
@@ -74,12 +71,15 @@ const isRateLimit = (error: unknown) =>
 export function retryDelayMs(error: unknown): number {
   const text = String((error as Error)?.message);
   const match = /(?:retry|try again) in ([\d.]+)\s*(ms|s)|"retryDelay":\s*"(\d+)s"/i.exec(text);
-  const ms = !match
-    ? 10_000
-    : match[3]
-      ? Number(match[3]) * 1000
-      : Number(match[1]) * (match[2].toLowerCase() === 'ms' ? 1 : 1000);
-  return Math.min(Math.ceil(ms) + 500, MAX_RATE_LIMIT_WAIT_MS);
+  return Math.min(Math.ceil(delayFromMatch(match)) + 500, MAX_RATE_LIMIT_WAIT_MS);
+}
+
+/** Milliseconds named in a provider's rate-limit message (10 s when it names none). */
+function delayFromMatch(match: RegExpExecArray | null): number {
+  if (!match) return 10_000;
+  if (match[3]) return Number(match[3]) * 1000;
+  const unit = match[2].toLowerCase() === 'ms' ? 1 : 1000;
+  return Number(match[1]) * unit;
 }
 
 const sleep = (ms: number, signal?: AbortSignal) =>
@@ -91,7 +91,7 @@ const sleep = (ms: number, signal?: AbortSignal) =>
     });
   });
 
-const label = (model: string) =>
+export const label = (model: string) =>
   model.startsWith(GROQ_PREFIX) ? `Groq ${model.slice(GROQ_PREFIX.length)}` : model;
 
 interface ChainAttempt {
@@ -162,93 +162,4 @@ export function withModelFallback(
       throw new LlmError(`Model request failed: ${message}`, isRateLimit(attempt.error));
     },
   };
-}
-
-function timeoutSignal(signal?: AbortSignal): AbortSignal {
-  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-  return signal ? AbortSignal.any([signal, timeout]) : timeout;
-}
-
-/** Gemini call via the official SDK: JSON mode + response schema + low thinking level. */
-function geminiCall(apiKey: string): ModelCall {
-  const ai = new GoogleGenAI({ apiKey });
-  return async (model, { system, prompt, jsonSchema, temperature = 0.4, signal, onUsage }) => {
-    const response = await ai.models.generateContent({
-      model,
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      config: {
-        systemInstruction: system,
-        responseMimeType: 'application/json',
-        responseJsonSchema: jsonSchema,
-        temperature,
-        maxOutputTokens: 4096,
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        abortSignal: timeoutSignal(signal),
-      },
-    });
-    if (!response.text) throw new Error('Empty response from model');
-    onUsage?.({ model, tokens: response.usageMetadata?.totalTokenCount ?? 0 });
-    return response.text;
-  };
-}
-
-/** Groq call (OpenAI-compatible REST) with a JSON-schema response format. */
-function groqCall(apiKey: string, fetchImpl: typeof fetch = fetch): ModelCall {
-  return async (model, { system, prompt, jsonSchema, temperature = 0.4, signal, onUsage }) => {
-    const response = await fetchImpl('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: model.slice(GROQ_PREFIX.length),
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: prompt },
-        ],
-        temperature,
-        max_completion_tokens: 4096,
-        reasoning_effort: 'low',
-        response_format: {
-          type: 'json_schema',
-          json_schema: { name: 'answer', strict: false, schema: jsonSchema },
-        },
-      }),
-      signal: timeoutSignal(signal),
-    });
-    if (!response.ok) {
-      throw new Error(`Groq ${response.status}: ${(await response.text()).slice(0, 300)}`);
-    }
-    const data = (await response.json()) as {
-      choices?: { message?: { content?: string } }[];
-      usage?: { total_tokens?: number };
-    };
-    const text = data.choices?.[0]?.message?.content;
-    if (!text) throw new Error('Empty response from Groq');
-    onUsage?.({ model: label(model), tokens: data.usage?.total_tokens ?? 0 });
-    return text;
-  };
-}
-
-export interface LlmKeys {
-  geminiApiKey: string;
-  groqApiKey?: string;
-}
-
-/**
- * Production client: routes `groq:` models to Groq and everything else to
- * Gemini, wrapped in the fallback chain. Groq models are dropped from the
- * chain when no Groq key is configured.
- */
-export function createLlmClient({ geminiApiKey, groqApiKey }: LlmKeys, models: ModelConfig) {
-  const gemini = geminiCall(geminiApiKey);
-  const groq = groqApiKey ? groqCall(groqApiKey) : undefined;
-  const usable = (m: string) => !m.startsWith(GROQ_PREFIX) || Boolean(groq);
-  const config: ModelConfig = {
-    reasoning: models.reasoning,
-    fast: models.fast,
-    chat: usable(models.chat) ? models.chat : models.fast,
-    fallbacks: models.fallbacks.filter(usable),
-  };
-  const call: ModelCall = (model, request) =>
-    model.startsWith(GROQ_PREFIX) && groq ? groq(model, request) : gemini(model, request);
-  return withModelFallback(call, config);
 }

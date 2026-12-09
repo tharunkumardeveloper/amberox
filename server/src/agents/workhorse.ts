@@ -44,18 +44,24 @@ export async function executeStep(
   });
 }
 
+/** A section Devil's Advocate sent back, with the reasons. */
+export interface RevisionRequest {
+  section: Section;
+  current: PlanDraft[Section];
+  feedback: string[];
+}
+
 /** Rewrites a rejected section using Devil's Advocate's feedback. */
 export async function reviseSection(
   ctx: WorkhorseContext,
-  section: Section,
-  current: PlanDraft[Section],
-  feedback: string[],
+  request: RevisionRequest,
 ): Promise<{ items: SectionItem[]; changes: string }> {
+  const { section } = request;
   return callAgentJson({
     agent: 'Workhorse',
     llm: ctx.llm,
     system: WORKHORSE_SYSTEM,
-    prompt: buildRevisionPrompt(ctx, section, current, feedback),
+    prompt: buildRevisionPrompt(ctx, request),
     schema: revisionOutputSchema(section),
     temperature: 0.2,
     tier: 'fast',

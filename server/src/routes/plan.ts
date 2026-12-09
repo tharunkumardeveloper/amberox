@@ -37,16 +37,18 @@ export function friendlyError(error: unknown): string {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+type Stream = { channel: SseChannel; controller: AbortController };
+
+interface Replay {
+  events: StreamEvent[];
+  delays: number[];
+  patchStart: (event: StreamEvent) => StreamEvent;
+}
+
 /** Streams stored events with the given per-event delays, stopping if the client leaves. */
-async function replay(
-  { channel, controller }: { channel: SseChannel; controller: AbortController },
-  events: StreamEvent[],
-  delays: number[],
-  patchStart: (event: StreamEvent) => StreamEvent,
-) {
-  const { signal } = controller;
+async function replay({ channel, controller }: Stream, { events, delays, patchStart }: Replay) {
   for (const [i, event] of events.entries()) {
-    if (signal.aborted) break;
+    if (controller.signal.aborted) break;
     await sleep(delays[i]);
     channel.send(event.type === 'run_started' ? patchStart(event) : event);
   }
@@ -113,12 +115,67 @@ function handleFailure(
 
 /** GET /api/plan/example — replays a real recorded run: instant, zero AI quota. */
 async function replayExample(_req: Request, res: Response) {
-  await replay(openStream(res), EXAMPLE_EVENTS, replayDelays(EXAMPLE_EVENTS), (e) => ({
-    ...e,
-    cached: true,
-    recorded: true,
-    message: `${e.message} (recorded real run: 0 AI calls)`,
-  }));
+  await replay(openStream(res), {
+    events: EXAMPLE_EVENTS,
+    delays: replayDelays(EXAMPLE_EVENTS),
+    patchStart: (e) => ({
+      ...e,
+      cached: true,
+      recorded: true,
+      message: `${e.message} (recorded real run: 0 AI calls)`,
+    }),
+  });
+}
+
+interface LiveDeps {
+  llm: LlmClient;
+  cache: TtlCache<StreamEvent[]>;
+  replayDelayMs: number;
+}
+
+interface LiveRun {
+  input: EventInput;
+  day: string;
+  key: string;
+}
+
+/** Runs the agent trio live, streaming each event; a finished run is cached. */
+async function runAgents(deps: LiveDeps, run: LiveRun, { channel, controller }: Stream) {
+  const { input, day } = run;
+  const { startedAt, events, emit } = recorder(channel);
+  const message = `Brief received: ${input.eventType}, ${input.guests} guests, ${inr(input.budget)}`;
+  emit({ type: 'run_started', agent: 'system', cached: false, message });
+  try {
+    const result = await runPlanner({
+      llm: deps.llm,
+      input,
+      emit,
+      today: day,
+      signal: controller.signal,
+    });
+    emit({ type: 'run_completed', agent: 'system', result, message: completionMessage(result) });
+    deps.cache.set(run.key, events);
+  } catch (error) {
+    if (!controller.signal.aborted) handleFailure(error, emit, { input, day, startedAt });
+  } finally {
+    channel.close();
+  }
+}
+
+/** Replays an identical recent run from the cache, or runs the agents. */
+async function runLive(deps: LiveDeps, run: LiveRun, res: Response) {
+  const stream = openStream(res);
+  const cached = deps.cache.get(run.key);
+  if (!cached) return runAgents(deps, run, stream);
+  await replay(stream, {
+    events: cached,
+    delays: cached.map(() => deps.replayDelayMs),
+    patchStart: (e) => ({
+      ...e,
+      cached: true,
+      message: `${e.message} (instant replay from cache)`,
+    }),
+  });
 }
 
 /**
@@ -128,61 +185,25 @@ async function replayExample(_req: Request, res: Response) {
  */
 export function createPlanRouter({ llm, today, replayDelayMs = 120 }: PlanRouteDeps): Router {
   const router = Router();
-  const cache = new TtlCache<StreamEvent[]>(CACHE_TTL_MS, CACHE_MAX_ENTRIES);
+  const deps: LiveDeps = {
+    llm,
+    replayDelayMs,
+    cache: new TtlCache(CACHE_TTL_MS, CACHE_MAX_ENTRIES),
+  };
   const inputSchema = makeEventInputSchema(today);
-
-  const runLive = async (input: EventInput, day: string, key: string, res: Response) => {
-    const { channel, controller } = openStream(res);
-    const cached = cache.get(key);
-    if (cached) {
-      const patch = (e: StreamEvent) => ({
-        ...e,
-        cached: true,
-        message: `${e.message} (instant replay from cache)`,
-      });
-      await replay(
-        { channel, controller },
-        cached,
-        cached.map(() => replayDelayMs),
-        patch,
-      );
+  const replays = limiter(60, 'Too many replays requested. Please wait a few minutes.');
+  const plans = limiter(12, 'Too many plans requested. Please wait a few minutes and try again.');
+  router.get('/plan/example', replays, replayExample);
+  router.post('/plan', plans, async (req, res) => {
+    const parsed = inputSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      const fieldErrors = z.flattenError(parsed.error).fieldErrors;
+      res.status(400).json({ error: 'Please check the highlighted fields.', fieldErrors });
       return;
     }
-    const { startedAt, events, emit } = recorder(channel);
-    const message = `Brief received: ${input.eventType}, ${input.guests} guests, ${inr(input.budget)}`;
-    emit({ type: 'run_started', agent: 'system', cached: false, message });
-    try {
-      const result = await runPlanner({ llm, input, emit, today: day, signal: controller.signal });
-      emit({ type: 'run_completed', agent: 'system', result, message: completionMessage(result) });
-      cache.set(key, events);
-    } catch (error) {
-      if (!controller.signal.aborted) handleFailure(error, emit, { input, day, startedAt });
-    } finally {
-      channel.close();
-    }
-  };
-
-  router.get(
-    '/plan/example',
-    limiter(60, 'Too many replays requested. Please wait a few minutes.'),
-    replayExample,
-  );
-  router.post(
-    '/plan',
-    limiter(12, 'Too many plans requested. Please wait a few minutes and try again.'),
-    async (req, res) => {
-      const parsed = inputSchema.safeParse(req.body ?? {});
-      if (!parsed.success) {
-        res.status(400).json({
-          error: 'Please check the highlighted fields.',
-          fieldErrors: z.flattenError(parsed.error).fieldErrors,
-        });
-        return;
-      }
-      const day = today();
-      const key = cacheKey({ input: parsed.data, day, model: llm.model });
-      await runLive(parsed.data, day, key, res);
-    },
-  );
+    const day = today();
+    const key = cacheKey({ input: parsed.data, day, model: llm.model });
+    await runLive(deps, { input: parsed.data, day, key }, res);
+  });
   return router;
 }

@@ -8,10 +8,12 @@
 ## Rules enforced by tooling (CI fails on any error)
 | Rule | Limit | Where |
 | --- | --- | --- |
-| Cyclomatic complexity | ≤ 12 per function | [server](server/eslint.config.js), [client](client/eslint.config.js) |
-| Function length | ≤ 80 lines | both |
-| Nesting depth | ≤ 3 | both |
-| Parameters | ≤ 4 (objects beyond that) | both |
+| Cyclomatic complexity | server ≤ 8 · client ≤ 12 | [server](server/eslint.config.js), [client](client/eslint.config.js) |
+| Cognitive complexity (SonarJS) | server ≤ 10 + full `sonarjs` recommended set | server |
+| Function length | server ≤ 30 lines · client ≤ 80 | both |
+| File length | server ≤ 200 lines | server |
+| Nesting depth · nested callbacks | ≤ 3 · ≤ 3 | both |
+| Parameters | server ≤ 3 · client ≤ 4 (option objects beyond that) | both |
 | TypeScript | `strict` everywhere | `tsconfig*.json` |
 | Formatting | Prettier, `.editorconfig` | both |
 | Coverage | server ≥ 85%, client logic ≥ 88% | `vitest.config.ts`, `vite.config.ts` |
@@ -19,7 +21,7 @@
 | Static analysis | CodeQL security-and-quality | [codeql.yml](.github/workflows/codeql.yml) |
 
 ## Measured (2026-12-09)
-- Server: 44 files, 3,830 lines. Client: 82 files, 7,676 lines (TS/TSX, tests excluded).
+- Server: 48 files (orchestrator split into run, review loop and budget fit; providers separate from the fallback chain). Client: 82 files, 7,676 lines (TS/TSX, tests excluded).
 - ESLint: 0 errors, 0 warnings on both. `tsc`: 0 errors. `npm audit --omit=dev`: 0 vulnerabilities on both.
 
 ## Patterns, and why

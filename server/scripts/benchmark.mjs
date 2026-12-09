@@ -12,7 +12,7 @@
 import { writeFileSync } from 'node:fs';
 import { z } from 'zod';
 import { loadConfig } from '../dist/config.js';
-import { createLlmClient } from '../dist/lib/llm.js';
+import { createLlmClient } from '../dist/lib/providers.js';
 import { runPlanner } from '../dist/agents/orchestrator.js';
 import { runAllChecks } from '../dist/validators/index.js';
 import { computeReadiness } from '../dist/validators/readiness.js';

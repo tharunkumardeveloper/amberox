@@ -5,6 +5,7 @@
 <p align="center"><b>An AI event planner where three agents plan, check and argue until the plan is safe to use. Every number is verified in code, not by the model.</b></p>
 
 <p align="center">
+  <a href="https://www.linkedin.com/feed/update/urn:li:activity:7536303632422576128/"><img alt="LinkedIn post" src="https://img.shields.io/badge/LinkedIn-post-0a66c2?style=for-the-badge&logo=linkedin&logoColor=white" /></a>
   <a href="https://amberox.vercel.app"><img alt="Live demo" src="https://img.shields.io/badge/▶_Live_demo-amberox.vercel.app-f59e0b?style=for-the-badge" /></a>
   <a href="https://github.com/tharunkumardeveloper/amberox/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/tharunkumardeveloper/amberox/ci.yml?branch=main&style=for-the-badge&label=CI&logo=githubactions&logoColor=white" /></a>
   <img alt="Tests: 82 passing" src="https://img.shields.io/badge/tests-82_passing-10b981?style=for-the-badge&logo=vitest&logoColor=white" />
@@ -13,7 +14,7 @@
   <img alt="Cloud Run ready" src="https://img.shields.io/badge/Cloud_Run-ready-4285f4?style=for-the-badge&logo=googlecloud&logoColor=white" />
 </p>
 
-**Live:** https://amberox.vercel.app · **Zero-setup demo:** press **Watch a recorded run** to replay a real, unedited agent run instantly (0 AI calls). · More detail: [docs/overview.md](docs/overview.md) · [implementation.md](implementation.md) · [PROMPTS.md](PROMPTS.md) · [SECURITY.md](SECURITY.md)
+**Live:** https://amberox.vercel.app · **LinkedIn post:** [the build story](https://www.linkedin.com/feed/update/urn:li:activity:7536303632422576128/) · **Zero-setup demo:** press **Watch a recorded run** to replay a real, unedited agent run instantly (0 AI calls). · More detail: [docs/overview.md](docs/overview.md) · [implementation.md](implementation.md) · [PROMPTS.md](PROMPTS.md) · [SECURITY.md](SECURITY.md)
 
 <p align="center">
   <img src="docs/screenshots/2-agents-live.jpg" alt="A real catch: Devil's Advocate rejects the checklist because it has no permissions task, a red send-back edge leads to a Fix checklist node, and Workhorse adds it before the plan is verified" width="900" />

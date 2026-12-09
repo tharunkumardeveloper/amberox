@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.0 (2026-12-09)
+- Server held to stricter limits: complexity ≤ 8, ≤ 30 lines per function, ≤ 200 lines per file, ≤ 3 parameters, plus SonarJS (cognitive complexity ≤ 10). Orchestrator, rule planner, routes and providers split into small units.
+- LinkedIn post linked from the README.
+
 ## 1.3.1 (2026-12-09)
 - Security: CodeQL findings fixed (linear due-date parsing on bounded input, no configuration in the startup log).
 

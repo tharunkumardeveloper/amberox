@@ -76,11 +76,7 @@ function rain({ input, checklist }: StressPlan): ScenarioResult {
     id: 'rain',
     title: 'It rains on the day',
     passed: !outdoor || covered,
-    detail: !outdoor
-      ? 'The brief does not mention an outdoor venue, so rain mainly affects travel.'
-      : covered
-        ? 'The checklist already books a canopy or indoor backup.'
-        : 'The event is outdoors and nothing in the checklist covers rain.',
+    detail: rainDetail(outdoor, covered),
   };
 }
 
@@ -120,3 +116,11 @@ export const TEMPLATE_MITIGATIONS: Record<ScenarioId, string> = {
   late_start:
     'Shorten the longest session by the delay, or give the day a 30-minute buffer before the end time.',
 };
+
+function rainDetail(outdoor: boolean, covered: boolean): string {
+  if (!outdoor)
+    return 'The brief does not mention an outdoor venue, so rain mainly affects travel.';
+  return covered
+    ? 'The checklist already books a canopy or indoor backup.'
+    : 'The event is outdoors and nothing in the checklist covers rain.';
+}

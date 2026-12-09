@@ -29,8 +29,7 @@ export const mastermindPlanSchema = mastermindOutputSchema.superRefine((plan, ct
 export function planSteps(
   llm: LlmClient,
   input: EventInput,
-  today: string,
-  signal?: AbortSignal,
+  { today, signal }: { today: string; signal?: AbortSignal },
 ): Promise<MastermindOutput> {
   return callAgentJson({
     agent: 'Mastermind',

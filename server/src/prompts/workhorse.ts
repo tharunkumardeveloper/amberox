@@ -47,7 +47,7 @@ export function buildStepPrompt(brief: PromptBrief, step: Step, draft: PlanDraft
   return [
     `Today is ${today}.`,
     eventDataBlock(input, today),
-    `Mastermind's constraints:\n${constraints.map((c) => `- ${c}`).join('\n')}`,
+    `Mastermind's constraints:\n${bullets(constraints)}`,
     context ? `Work completed so far (build on it, do not repeat it):\n${context}` : '',
     `YOUR STEP (${step.id}): ${step.title}\n${step.description}\nProduce "${step.output}" items for this step and return JSON {"items": [...], "note": string}.`,
   ]
@@ -58,17 +58,15 @@ export function buildStepPrompt(brief: PromptBrief, step: Step, draft: PlanDraft
 /** User turn for fixing a section Devil's Advocate rejected. */
 export function buildRevisionPrompt(
   brief: PromptBrief,
-  section: Section,
-  current: unknown[],
-  feedback: string[],
+  { section, current, feedback }: { section: Section; current: unknown[]; feedback: string[] },
 ): string {
   const { input, today, constraints } = brief;
   return [
     `Today is ${today}.`,
     eventDataBlock(input, today),
-    `Mastermind's constraints:\n${constraints.map((c) => `- ${c}`).join('\n')}`,
+    `Mastermind's constraints:\n${bullets(constraints)}`,
     draftBlock(`current ${section}`, current),
-    `Devil's Advocate REJECTED the ${section} for these reasons:\n${feedback.map((f) => `- ${f}`).join('\n')}`,
+    `Devil's Advocate REJECTED the ${section} for these reasons:\n${bullets(feedback)}`,
     section === 'budget' ? budgetArithmetic(current as PlanDraft['budget'], input.budget) : '',
     `Fix every reason above while keeping everything else that was fine. Return the COMPLETE corrected ${section} as JSON {"items": [...], "changes": string}.`,
   ]
@@ -83,4 +81,9 @@ function budgetArithmetic(items: PlanDraft['budget'], limit: number): string {
   return `ARITHMETIC (computed by code): current total ${inr(total)}; hard limit ${inr(limit)}${
     cut > 0 ? `; you must remove at least ${inr(cut)}` : ''
   }. Add up your amounts before answering: the new total MUST be ≤ ${inr(limit)}.`;
+}
+
+/** "- item" lines for a prompt. */
+function bullets(items: string[]): string {
+  return items.map((item) => '- ' + item).join('\n');
 }
