@@ -4,13 +4,50 @@
  *   device, and email + Google Calendar through the n8n workflow.
  */
 import { useState } from 'react';
+import { ActionIcon, type ActionIconName } from './ActionIcon';
 import { buildAgendaMessage, whatsappLink } from '../../lib/whatsapp';
 import { useToast } from '../../hooks/useToast';
 import { downloadIcs } from '../../lib/ics';
 import { planToText } from '../../lib/planText';
 import type { PlanResult } from '../../types';
 
-const ACTION = 'btn-ghost min-h-11 px-3 py-1.5 lg:min-h-9';
+const ACTION =
+  'inline-flex min-h-11 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 text-[11px] sm:px-2.5 font-medium text-stone-200 hover:bg-stone-800 sm:flex-row sm:gap-1.5 sm:text-sm lg:min-h-9';
+
+interface ActionButtonProps {
+  icon: ActionIconName;
+  label: string;
+  /** Shorter label for phones. */
+  short?: string;
+  onClick: () => void;
+  disabled?: boolean;
+  expanded?: boolean;
+}
+
+function Label({ full, short }: { full: string; short?: string }) {
+  if (!short) return <span>{full}</span>;
+  return (
+    <>
+      <span className="sm:hidden">{short}</span>
+      <span className="hidden sm:inline">{full}</span>
+    </>
+  );
+}
+
+function ActionButton({ icon, label, short, onClick, disabled, expanded }: ActionButtonProps) {
+  return (
+    <button
+      type="button"
+      className={ACTION}
+      onClick={onClick}
+      disabled={disabled}
+      aria-expanded={expanded}
+    >
+      <ActionIcon name={icon} />
+      <Label full={label} short={short} />
+    </button>
+  );
+}
 
 interface PlanActionsProps {
   plan: PlanResult;
@@ -25,7 +62,7 @@ function EmailForm({ onSend, busy }: { onSend: (email: string) => void; busy: bo
   return (
     <form
       id="email-form"
-      className="no-print mt-3 flex flex-wrap items-end gap-2"
+      className="no-print mt-2 flex flex-wrap items-end gap-2"
       onSubmit={(e) => {
         e.preventDefault();
         onSend(email);
@@ -74,52 +111,52 @@ export function PlanActions({ plan, emailEnabled, onSave, onEmail, onNewPlan }: 
     else void run('email', () => onEmail(email));
   };
 
+  const agenda = whatsappLink(buildAgendaMessage(plan.input, plan.schedule));
   return (
-    <div className="panel no-print p-3">
-      <div className="flex flex-wrap gap-2" aria-label="Plan actions" role="group">
-        <button type="button" className={ACTION} onClick={() => void copy()}>
-          Copy
-        </button>
-        <button type="button" className={ACTION} onClick={() => window.print()}>
-          Print / PDF
-        </button>
-        <button type="button" className={ACTION} onClick={() => downloadIcs(plan)}>
-          .ics
-        </button>
+    <div className="no-print fixed inset-x-3 bottom-[4.75rem] z-30 rounded-2xl border border-stone-700 bg-stone-900/95 p-1.5 shadow-2xl backdrop-blur lg:static lg:inset-auto lg:z-auto lg:mb-3 lg:bg-stone-900/60 lg:shadow-none">
+      <div
+        className="flex items-center gap-0.5 overflow-x-auto sm:gap-1"
+        aria-label="Plan actions"
+        role="group"
+      >
+        <ActionButton icon="copy" label="Copy" onClick={() => void copy()} />
+        <ActionButton icon="print" label="Print / PDF" short="PDF" onClick={() => window.print()} />
+        <ActionButton
+          icon="calendar"
+          label="Calendar (.ics)"
+          short=".ics"
+          onClick={() => downloadIcs(plan)}
+        />
         <a
-          className={ACTION}
-          href={whatsappLink(buildAgendaMessage(plan.input, plan.schedule))}
+          className={`${ACTION} text-emerald-300`}
+          href={agenda}
           target="_blank"
           rel="noopener noreferrer"
         >
-          Agenda on WhatsApp
+          <ActionIcon name="whatsapp" />
+          <Label full="WhatsApp agenda" short="WhatsApp" />
         </a>
-        <button
-          type="button"
-          className={ACTION}
+        <ActionButton
+          icon="save"
+          label={busy === 'save' ? 'Saving…' : 'Save'}
           onClick={() => void run('save', onSave)}
           disabled={busy === 'save'}
-          title="Save to My plans on this device"
-        >
-          {busy === 'save' ? 'Saving…' : 'Save'}
-        </button>
+        />
         {emailEnabled ? (
-          <button
-            type="button"
-            className={ACTION}
-            aria-expanded={showEmail}
-            aria-controls="email-form"
+          <ActionButton
+            icon="mail"
+            label="Email"
             onClick={() => setShowEmail((v) => !v)}
-          >
-            Email
-          </button>
+            expanded={showEmail}
+          />
         ) : null}
         <button
           type="button"
-          className="btn-primary ml-auto min-h-11 px-3 py-1.5 lg:min-h-9"
+          className="btn-primary ml-auto inline-flex min-h-11 shrink-0 items-center gap-1 px-2.5 sm:gap-1.5 sm:px-3 text-sm lg:min-h-9"
           onClick={onNewPlan}
         >
-          Plan another
+          <ActionIcon name="plus" />
+          <Label full="Plan another" short="New" />
         </button>
       </div>
       {emailEnabled && showEmail ? <EmailForm onSend={send} busy={busy === 'email'} /> : null}

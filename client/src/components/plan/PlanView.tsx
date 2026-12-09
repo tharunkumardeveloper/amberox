@@ -38,12 +38,15 @@ export function PlanView(props: PlanViewProps) {
   return (
     <section
       aria-labelledby="plan-title"
-      className="print-expand flex flex-col gap-3 lg:grid lg:h-full lg:min-h-0 lg:grid-cols-[minmax(19rem,23rem)_1fr]"
+      className="print-expand flex flex-col gap-3 pb-20 lg:grid lg:pb-0 lg:h-full lg:min-h-0 lg:grid-cols-[minmax(19rem,23rem)_1fr]"
     >
       <aside className="thin-scroll flex flex-col gap-3 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
         {recorded ? <RecordedBanner onRunLive={props.onRunLive} /> : null}
         <PlanSummary plan={plan} cached={props.cached} recorded={recorded} />
         <EditPanel plan={plan} onEdited={props.onEdited} />
+        <WhatIfPanel input={plan.input} onReplan={props.onReplan} />
+      </aside>
+      <div className="flex min-h-0 flex-col">
         <PlanActions
           plan={plan}
           emailEnabled={props.emailEnabled}
@@ -51,9 +54,6 @@ export function PlanView(props: PlanViewProps) {
           onEmail={props.onEmail}
           onNewPlan={props.onNewPlan}
         />
-        <WhatIfPanel input={plan.input} onReplan={props.onReplan} />
-      </aside>
-      <div className="flex min-h-0 flex-col">
         {previous ? <ReplanDiff before={previous} after={plan} /> : null}
         <PlanTabs plan={plan} events={events} planKey={planKey} />
       </div>
