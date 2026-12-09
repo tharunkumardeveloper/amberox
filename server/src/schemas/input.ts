@@ -1,0 +1,72 @@
+import { z } from 'zod';
+import { todayIso } from '../lib/time.js';
+
+/** Hard limits for user-supplied fields. Exported so tests and docs stay in sync. */
+export const INPUT_LIMITS = {
+  eventTypeMax: 80,
+  cityMax: 60,
+  notesMax: 300,
+  guestsMin: 1,
+  guestsMax: 5000,
+  budgetMax: 100_000_000, // ₹10 crore
+} as const;
+
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+// ASCII control characters except tab, newline and carriage return.
+// eslint-disable-next-line no-control-regex -- stripping control characters is the point
+const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
+
+/**
+ * Removes control characters and our own prompt delimiters from free text so a
+ * user can never close the DATA block early (prompt-injection guard, layer 1).
+ */
+export function cleanText(value: string): string {
+  return value
+    .replace(CONTROL_CHARS, '')
+    .replace(/<\/?\s*event_data\s*>/gi, '')
+    .replace(/<\/?\s*draft\s*>/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const text = (max: number) => z.string().transform(cleanText).pipe(z.string().max(max));
+
+/**
+ * Builds the event-input schema. `today` is injectable so "date must be today
+ * or later" can be tested deterministically.
+ */
+export function makeEventInputSchema(today: () => string = todayIso) {
+  return z
+    .object({
+      eventType: text(INPUT_LIMITS.eventTypeMax).pipe(z.string().min(1, 'Event type is required')),
+      date: z
+        .string()
+        .regex(DATE_RE, 'Date must be YYYY-MM-DD')
+        .refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)), 'Invalid date')
+        .refine((d) => d >= today(), 'Date must be today or later'),
+      budget: z.coerce
+        .number({ error: 'Budget must be a number' })
+        .finite()
+        .positive('Budget must be positive')
+        .max(INPUT_LIMITS.budgetMax, 'Budget is too large')
+        .transform((n) => Math.round(n)),
+      guests: z.coerce
+        .number({ error: 'Guests must be a number' })
+        .int('Guests must be a whole number')
+        .min(INPUT_LIMITS.guestsMin, 'At least 1 guest')
+        .max(INPUT_LIMITS.guestsMax, `At most ${INPUT_LIMITS.guestsMax} guests`),
+      city: text(INPUT_LIMITS.cityMax).optional(),
+      startTime: z.string().regex(TIME_RE, 'Use HH:MM (24h)').optional(),
+      endTime: z.string().regex(TIME_RE, 'Use HH:MM (24h)').optional(),
+      notes: text(INPUT_LIMITS.notesMax).optional(),
+    })
+    .strict()
+    .refine((v) => !(v.startTime && v.endTime) || v.endTime > v.startTime, {
+      message: 'End time must be after start time',
+      path: ['endTime'],
+    });
+}
+
+export const eventInputSchema = makeEventInputSchema();
+export type EventInput = z.infer<typeof eventInputSchema>;

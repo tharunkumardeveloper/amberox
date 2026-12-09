@@ -1,0 +1,82 @@
+import cors from 'cors';
+import express, { type ErrorRequestHandler } from 'express';
+import { rateLimit } from 'express-rate-limit';
+import helmet from 'helmet';
+import type { AppConfig } from './config.js';
+import type { LlmClient } from './lib/llm.js';
+import { todayIso } from './lib/time.js';
+import { createEmailRouter } from './routes/email.js';
+import { createPlanRouter } from './routes/plan.js';
+
+export interface AppDeps {
+  config: Pick<AppConfig, 'allowedOrigins' | 'n8nWebhookUrl' | 'n8nSecret'>;
+  llm: LlmClient;
+  today?: () => string;
+  replayDelayMs?: number;
+  fetchImpl?: typeof fetch;
+}
+
+/**
+ * Builds the Express app (no listen) so tests can drive it with supertest.
+ * Security: helmet headers, CORS restricted to FRONTEND_URL, a small JSON body
+ * limit, global + per-route rate limits, and JSON errors that never leak stacks.
+ */
+export function createApp({ config, llm, today = todayIso, replayDelayMs, fetchImpl }: AppDeps) {
+  const app = express();
+  app.set('trust proxy', 1); // Render terminates TLS in front of us.
+  app.use(helmet());
+  app.use(
+    cors({
+      origin: (origin, callback) =>
+        callback(null, !origin || config.allowedOrigins.includes(origin.replace(/\/$/, ''))),
+      methods: ['GET', 'POST'],
+      allowedHeaders: ['Content-Type'],
+      maxAge: 600,
+    }),
+  );
+  app.use(
+    rateLimit({
+      windowMs: 15 * 60_000,
+      limit: 300,
+      standardHeaders: 'draft-8',
+      legacyHeaders: false,
+      message: { error: 'Too many requests. Please slow down.' },
+    }),
+  );
+
+  app.get('/health', (_req, res) => {
+    res.json({ status: 'ok', uptime: Math.round(process.uptime()) });
+  });
+
+  const emailEnabled = Boolean(config.n8nWebhookUrl && config.n8nSecret);
+  app.get('/api/config', (_req, res) => {
+    res.json({ emailEnabled, model: llm.model });
+  });
+
+  app.use(
+    '/api',
+    createEmailRouter({ webhookUrl: config.n8nWebhookUrl, secret: config.n8nSecret, fetchImpl }),
+  );
+  app.use('/api', express.json({ limit: '8kb' }), createPlanRouter({ llm, today, replayDelayMs }));
+
+  app.use((_req, res) => {
+    res.status(404).json({ error: 'Not found' });
+  });
+
+  const onError: ErrorRequestHandler = (error, _req, res, _next) => {
+    const status = typeof error?.status === 'number' ? error.status : 500;
+    if (status >= 500) console.error('[server] unexpected error:', error);
+    const message =
+      error?.type === 'entity.parse.failed'
+        ? 'Request body must be valid JSON.'
+        : error?.type === 'entity.too.large'
+          ? 'Request body is too large.'
+          : status < 500
+            ? 'Bad request.'
+            : 'Internal server error.';
+    if (!res.headersSent) res.status(status).json({ error: message });
+  };
+  app.use(onError);
+
+  return app;
+}
