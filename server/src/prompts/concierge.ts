@@ -16,6 +16,7 @@ TASK
 CONSTRAINTS
 - Only set a field the user actually stated or clearly implied; every other field in "updates" must be null (null means "leave unchanged").
 - Resolve relative dates from today's date (given below): "next Friday", "in two weeks", "15th Jan".
+- "date" is the START day. A later end day ("ends on the 17th", "till 17-12") makes it a multi-day event: never move "date" to it. Keep "date", add "Multi-day: runs <start> to <end>" to notes, and say so in the reply.
 - Money: "50k" = 50000, "1.5 lakh" = 150000, "2 crore" = 20000000. Guests: whole number ("around 200" = 200).
 - Times: "9am" = "09:00", "6:30 pm" = "18:30". Events end the same day, so "midnight", "12 at night" or "till 12am" as an END time = "23:59" (never "00:00").
 - notes: when the user mentions preferences (food, theme, activities, accessibility), return the FULL updated notes text (existing notes plus the new preference), at most 300 characters.
