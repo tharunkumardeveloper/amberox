@@ -1,0 +1,138 @@
+/**
+ * Client-side mirror of the server contract (server/src/types.ts and
+ * server/src/schemas/*.ts). Kept as a plain copy instead of a shared package so
+ * the client deploys to Vercel as a standalone Vite app.
+ */
+
+export type Section = 'schedule' | 'budget' | 'checklist';
+export type Priority = 'high' | 'medium' | 'low';
+
+export interface EventInput {
+  eventType: string;
+  date: string;
+  budget: number;
+  guests: number;
+  city?: string;
+  startTime?: string;
+  endTime?: string;
+  notes?: string;
+}
+
+export interface Step {
+  id: string;
+  title: string;
+  description: string;
+  dependsOn: string[];
+  assignedTo: 'workhorse';
+  output: Section;
+}
+
+export interface ScheduleItem {
+  time_start: string;
+  time_end: string;
+  activity: string;
+  owner: string;
+}
+
+export interface BudgetItem {
+  category: string;
+  amount: number;
+  notes: string;
+}
+
+export interface ChecklistItem {
+  task: string;
+  /** Relative due label, e.g. "T-14d" = 14 days before the event. */
+  due: string;
+  priority: Priority;
+}
+
+export interface Risk {
+  section: Section | 'general';
+  severity: Priority;
+  issue: string;
+  suggestion: string;
+  blocking: boolean;
+}
+
+export type CheckName = 'graph' | 'budget' | 'schedule' | 'perGuest' | 'checklist';
+
+export interface Issue {
+  code: string;
+  check: CheckName;
+  section: Section | 'graph';
+  severity: 'error' | 'warning';
+  message: string;
+}
+
+export interface CheckResult {
+  check: CheckName;
+  label: string;
+  passed: boolean;
+  issues: Issue[];
+}
+
+export interface AuditEntry {
+  round: number;
+  section: Section | 'graph' | 'general';
+  source: 'validator' | 'ai_review';
+  code: string;
+  issue: string;
+  status: 'fixed' | 'unresolved' | 'noted';
+  fix?: string;
+}
+
+export interface PlanResult {
+  input: EventInput;
+  summary: string;
+  steps: Step[];
+  constraints: string[];
+  schedule: ScheduleItem[];
+  budget: BudgetItem[];
+  checklist: ChecklistItem[];
+  risks: Risk[];
+  checks: CheckResult[];
+  audit: AuditEntry[];
+  verified: boolean;
+  rounds: number;
+  model: string;
+  generatedAt: string;
+  durationMs: number;
+}
+
+export type AgentName = 'mastermind' | 'workhorse' | 'devils_advocate' | 'system';
+
+interface BaseEvent {
+  seq: number;
+  t: number;
+  agent: AgentName;
+  message: string;
+}
+
+export type StreamEvent = BaseEvent &
+  (
+    | { type: 'run_started'; cached: boolean }
+    | { type: 'agent_thinking' }
+    | { type: 'graph_created'; steps: Step[]; constraints: string[]; summary: string }
+    | { type: 'step_started'; stepId: string }
+    | { type: 'step_completed'; stepId: string; section: Section; itemCount: number }
+    | {
+        type: 'review_completed';
+        round: number;
+        passed: boolean;
+        issues: Issue[];
+        risks: Risk[];
+        sendBack: Section[];
+      }
+    | { type: 'revision_started'; round: number; section: Section; feedback: string[] }
+    | { type: 'revision_completed'; round: number; section: Section; changes: string }
+    | { type: 'run_completed'; result: PlanResult }
+    | { type: 'run_failed'; error: string }
+  );
+
+export type StreamEventType = StreamEvent['type'];
+
+export interface ApiConfig {
+  emailEnabled: boolean;
+  model: string;
+}

@@ -30,7 +30,7 @@ export function createApp({ config, llm, today = todayIso, replayDelayMs, fetchI
       origin: (origin, callback) =>
         callback(null, !origin || config.allowedOrigins.includes(origin.replace(/\/$/, ''))),
       methods: ['GET', 'POST'],
-      allowedHeaders: ['Content-Type'],
+      allowedHeaders: ['Content-Type', 'Accept'],
       maxAge: 600,
     }),
   );
