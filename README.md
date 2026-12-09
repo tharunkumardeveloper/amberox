@@ -78,7 +78,7 @@ You chat or fill the brief → **Mastermind** plans the steps → **Workhorse** 
 
 ## Evaluation Focus Areas
 
-One evidence file per judged area, with measured numbers: [Code quality](CODE_QUALITY.md) · [Security](SECURITY.md) · [Efficiency](EFFICIENCY.md) · [Testing](TESTING.md) · [Accessibility](ACCESSIBILITY.md) · [Problem alignment](PROBLEM_ALIGNMENT.md).
+One evidence file per judged area, with measured numbers: [Code quality](docs/CODE_QUALITY.md) · [Security](SECURITY.md) · [Efficiency](docs/EFFICIENCY.md) · [Testing](docs/TESTING.md) · [Accessibility](docs/ACCESSIBILITY.md) · [Problem alignment](docs/PROBLEM_ALIGNMENT.md).
 
 | Criterion | Where to look |
 | --- | --- |
@@ -183,7 +183,7 @@ _The logo was prepared before the event; all code was written during the event w
 | [`tests/`](tests) | End-to-end smoke tests against a running server or the live URL, plus an index of every test suite |
 | [`api/`](api), [`vercel.json`](vercel.json) | Vercel deployment; [`Dockerfile`](Dockerfile) + [`cloudbuild.yaml`](cloudbuild.yaml) for Cloud Run |
 | [`docs/`](docs) | [Overview](docs/overview.md), [benchmark](docs/benchmark.md), [master prompt](docs/master-prompt.md) |
-| [`SPEC.md`](SPEC.md), [`AGENTS.md`](AGENTS.md) | What the product must do; how the three agents and contributors work |
-| Evidence per judged area | [CODE_QUALITY](CODE_QUALITY.md) · [SECURITY](SECURITY.md) · [EFFICIENCY](EFFICIENCY.md) · [TESTING](TESTING.md) · [ACCESSIBILITY](ACCESSIBILITY.md) · [PROBLEM_ALIGNMENT](PROBLEM_ALIGNMENT.md) · [CHANGELOG](CHANGELOG.md) |
+| [`SPEC.md`](docs/SPEC.md), [`AGENTS.md`](AGENTS.md) | What the product must do; how the three agents and contributors work |
+| Evidence per judged area | [CODE_QUALITY](docs/CODE_QUALITY.md) · [SECURITY](SECURITY.md) · [EFFICIENCY](docs/EFFICIENCY.md) · [TESTING](docs/TESTING.md) · [ACCESSIBILITY](docs/ACCESSIBILITY.md) · [PROBLEM_ALIGNMENT](docs/PROBLEM_ALIGNMENT.md) · [CHANGELOG](CHANGELOG.md) |
 
 The full master prompt used to build Amberox is in [docs/master-prompt.md](docs/master-prompt.md); every iteration is logged in [PROMPTS.md](PROMPTS.md).
