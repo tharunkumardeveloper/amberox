@@ -61,9 +61,10 @@ export type BudgetItem = z.infer<typeof budgetItemSchema>;
  * or "Day of event" into whole days before the event. Returns null if unknown.
  */
 export function parseDue(label: string): number | null {
-  const s = label.trim().toLowerCase();
+  // Collapse whitespace first (bounded input), so the patterns below stay linear.
+  const s = label.slice(0, 60).trim().toLowerCase().replace(/\s+/g, ' ');
   if (/^(day of( the)? event|event day|on the day|t-?0d?)$/.test(s)) return 0;
-  const match = /^(?:t\s*-\s*)?(\d{1,3})\s*(?:d|day|days)?(?:\s*before(?: the event)?)?$/.exec(s);
+  const match = /^(?:t ?- ?)?(\d{1,3}) ?(?:days?|d)?(?: before(?: the event)?)?$/.exec(s);
   return match ? Number(match[1]) : null;
 }
 

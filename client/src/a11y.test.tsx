@@ -41,6 +41,7 @@ beforeAll(() => {
   })) as unknown as typeof window.matchMedia;
   window.HTMLElement.prototype.scrollIntoView ??= () => {};
   globalThis.ResizeObserver ??= class {
+    constructor(readonly callback: ResizeObserverCallback) {}
     observe() {}
     unobserve() {}
     disconnect() {}
