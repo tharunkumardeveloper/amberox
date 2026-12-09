@@ -85,6 +85,249 @@ function stepLayering(steps: Step[]): { depth: Map<string, number>; deps: Map<st
 
 type DraftNode = Omit<GraphNode, 'x' | 'y'> & { col: number };
 
+type EventOf<T extends StreamEvent['type']> = Extract<StreamEvent, { type: T }>;
+
+/** Subtitle of the brief node: where the run came from. */
+function briefSubtitle(event: EventOf<'run_started'>): string {
+  if (event.recorded) return 'Recorded real run';
+  return event.cached ? 'Replayed from cache' : 'Your inputs, treated as data';
+}
+
+/** Title, subtitle and status of the final node once the run ends. */
+function finalPatch(event: EventOf<'run_completed'> | EventOf<'run_failed'>): Partial<GraphNode> {
+  if (event.type === 'run_failed') {
+    return { title: 'Run stopped', subtitle: 'The agents hit a snag', status: 'attention' };
+  }
+  return event.result.verified
+    ? {
+        title: 'Final plan · Verified ✓',
+        subtitle: 'Every deterministic check passed',
+        status: 'done',
+      }
+    : { title: 'Final plan', subtitle: 'Needs attention: see audit trail', status: 'attention' };
+}
+
+/** One-line outcome of a Devil's Advocate review. */
+function reviewSubtitle(event: EventOf<'review_completed'>): string {
+  if (event.passed) return 'Approved: all checks pass';
+  const errors = event.issues.filter((issue) => issue.severity === 'error').length;
+  const found = errors + event.risks.filter((r) => r.blocking).length;
+  const sections = event.sendBack.map((s) => SECTION_LABEL[s]).join(', ') || 'work';
+  return `Sent back ${sections} · ${found} issue${found === 1 ? '' : 's'}`;
+}
+
+/**
+ * Incrementally builds the graph from stream events. Each event type has its
+ * own small handler; `frontier` is the set of nodes the next stage connects from.
+ */
+class GraphBuilder {
+  readonly nodes = new Map<string, DraftNode>();
+  readonly edges: GraphEdge[] = [];
+  private maxCol = 1;
+  private frontier: string[] = [];
+  private frontierIsReview = false;
+  private reviewCount = 0;
+  private currentReviewId: string | null = null;
+  private final: DraftNode | null = null;
+
+  apply(event: StreamEvent, index: number) {
+    switch (event.type) {
+      case 'run_started':
+        return this.onStart(event, index);
+      case 'agent_thinking':
+        if (event.agent === 'devils_advocate') this.openReview(index);
+        return;
+      case 'graph_created':
+        return this.onGraph(event, index);
+      case 'step_started':
+        return this.update(`step-${event.stepId}`, {
+          status: 'working',
+          subtitle: 'Workhorse drafting…',
+        });
+      case 'step_completed':
+        return this.update(`step-${event.stepId}`, {
+          status: 'done',
+          subtitle: `${event.itemCount} ${SECTION_LABEL[event.section].toLowerCase()} items`,
+        });
+      case 'review_completed':
+        return this.onReviewDone(event, index);
+      case 'revision_started':
+        return this.onRevisionStart(event, index);
+      case 'revision_completed':
+        return this.update(`fix-${this.reviewCount}-${event.section}`, {
+          status: 'fixed',
+          subtitle: `Round ${event.round} · fixed ✓`,
+        });
+      default:
+        return this.onFinish(event, index);
+    }
+  }
+
+  private addNode(node: DraftNode) {
+    this.nodes.set(node.id, node);
+    this.maxCol = Math.max(this.maxCol, node.col);
+  }
+
+  private addEdge(source: string, target: string, kind: EdgeKind = 'flow') {
+    const id = `${source}->${target}`;
+    if (this.nodes.has(source) && this.nodes.has(target) && !this.edges.some((e) => e.id === id)) {
+      this.edges.push({ id, source, target, kind, active: false });
+    }
+  }
+
+  private update(id: string, patch: Partial<GraphNode>) {
+    const node = id === 'final' ? this.final : this.nodes.get(id);
+    if (node) Object.assign(node, patch);
+  }
+
+  /** Ensures a review node exists for the review currently in progress. */
+  private openReview(index: number): string {
+    if (this.currentReviewId) return this.currentReviewId;
+    this.reviewCount += 1;
+    const id = `review-${this.reviewCount}`;
+    this.addNode({
+      id,
+      kind: 'review',
+      title: `Devil's Advocate · Review ${this.reviewCount}`,
+      subtitle: 'Checking budget, timings, coverage…',
+      status: 'working',
+      bornAt: index,
+      col: this.maxCol + 1,
+    });
+    this.frontier.forEach((source) => this.addEdge(source, id));
+    this.frontier = [id];
+    this.frontierIsReview = true;
+    this.currentReviewId = id;
+    return id;
+  }
+
+  private onStart(event: EventOf<'run_started'>, index: number) {
+    const base = { bornAt: index, status: 'done' as NodeStatus };
+    this.addNode({
+      ...base,
+      id: 'brief',
+      kind: 'brief',
+      title: 'Event brief',
+      subtitle: briefSubtitle(event),
+      col: 0,
+    });
+    this.addNode({
+      ...base,
+      id: 'mastermind',
+      kind: 'mastermind',
+      title: 'Mastermind',
+      subtitle: 'Breaking the job into steps…',
+      status: 'working',
+      col: 1,
+    });
+    this.addEdge('brief', 'mastermind');
+    this.frontier = ['mastermind'];
+    this.final = {
+      ...base,
+      id: 'final',
+      kind: 'final',
+      title: 'Final plan',
+      subtitle: 'Waiting for the trio…',
+      status: 'pending',
+      col: 0,
+    };
+  }
+
+  private onGraph(event: EventOf<'graph_created'>, index: number) {
+    this.update('mastermind', { status: 'done', subtitle: `Assigned ${event.steps.length} steps` });
+    const { depth, deps } = stepLayering(event.steps);
+    const base = this.maxCol + 1;
+    for (const step of event.steps.filter((s) => !this.nodes.has(`step-${s.id}`))) {
+      this.addNode({
+        id: `step-${step.id}`,
+        kind: 'step',
+        title: step.title,
+        subtitle: `${SECTION_LABEL[step.output]} · queued`,
+        status: 'pending',
+        section: step.output,
+        bornAt: index,
+        col: base + (depth.get(step.id) ?? 0),
+      });
+    }
+    this.linkSteps(event.steps, deps);
+  }
+
+  /** Roots hang off the current frontier; leaves become the new frontier. */
+  private linkSteps(steps: Step[], deps: Map<string, string[]>) {
+    const dependedOn = new Set<string>();
+    for (const step of steps) {
+      const mine = deps.get(step.id) ?? [];
+      if (mine.length === 0)
+        this.frontier.forEach((source) => this.addEdge(source, `step-${step.id}`));
+      for (const d of mine) {
+        dependedOn.add(d);
+        this.addEdge(`step-${d}`, `step-${step.id}`);
+      }
+    }
+    const leaves = steps.filter((s) => !dependedOn.has(s.id)).map((s) => `step-${s.id}`);
+    if (leaves.length > 0) {
+      this.frontier = [...new Set(leaves)];
+      this.frontierIsReview = false;
+    }
+  }
+
+  private onReviewDone(event: EventOf<'review_completed'>, index: number) {
+    const id = this.openReview(index);
+    this.update(id, {
+      status: event.passed ? 'done' : 'rejected',
+      subtitle: reviewSubtitle(event),
+    });
+    this.currentReviewId = null;
+  }
+
+  private onRevisionStart(event: EventOf<'revision_started'>, index: number) {
+    const reviewId = `review-${this.reviewCount}`;
+    const id = `fix-${this.reviewCount}-${event.section}`;
+    if (this.nodes.has(id)) return;
+    const reviewNode = this.nodes.get(reviewId);
+    // A fix always hangs off the review that requested it; if no review
+    // exists (unexpected order), it continues from the current frontier.
+    const sources = reviewNode ? [reviewId] : this.frontier;
+    this.addNode({
+      id,
+      kind: 'fix',
+      title: `Fix ${SECTION_LABEL[event.section].toLowerCase()}`,
+      subtitle: `Round ${event.round} · Workhorse revising…`,
+      status: 'working',
+      section: event.section,
+      bornAt: index,
+      col: (reviewNode?.col ?? this.maxCol) + 1,
+    });
+    sources.forEach((source) => this.addEdge(source, id, reviewNode ? 'sendback' : 'flow'));
+    this.frontier = reviewNode && !this.frontierIsReview ? [...this.frontier, id] : [id];
+    this.frontierIsReview = false;
+  }
+
+  private onFinish(event: EventOf<'run_completed'> | EventOf<'run_failed'>, index: number) {
+    this.update('final', { ...finalPatch(event), bornAt: index });
+    if (event.type === 'run_completed') this.update('mastermind', { status: 'done' });
+  }
+
+  /** The final plan sits one column after everything else and collects the frontier. */
+  closeFinal() {
+    if (!this.final) return;
+    this.addNode({ ...this.final, col: this.maxCol + 1 });
+    const kind = this.final.status === 'pending' ? 'pending' : 'flow';
+    this.frontier.forEach((source) => this.addEdge(source, 'final', kind));
+  }
+}
+
+/** Layered layout: x by column, rows centred vertically within each column. */
+function layout(nodes: DraftNode[]): GraphNode[] {
+  const columns = new Map<number, string[]>();
+  for (const node of nodes) columns.set(node.col, [...(columns.get(node.col) ?? []), node.id]);
+  return nodes.map(({ col, ...rest }) => {
+    const column = columns.get(col) ?? [rest.id];
+    const row = column.indexOf(rest.id);
+    return { ...rest, x: col * COLUMN_WIDTH, y: (row - (column.length - 1) / 2) * ROW_HEIGHT };
+  });
+}
+
 /**
  * Rebuilds the task graph as it looked after `events[0..upTo]` (inclusive).
  * Pure and deterministic: the live view, the replay scrubber and saved plans
@@ -96,228 +339,14 @@ type DraftNode = Omit<GraphNode, 'x' | 'y'> & { col: number };
  * current frontier always flows into it, so nothing ever dangles mid-run.
  */
 export function buildGraph(events: StreamEvent[], upTo: number = events.length - 1): GraphState {
-  const nodes = new Map<string, DraftNode>();
-  const edges: GraphEdge[] = [];
-  let maxCol = 1;
-  let frontier: string[] = [];
-  let frontierIsReview = false;
-  let reviewCount = 0;
-  let currentReviewId: string | null = null;
-  let final: DraftNode | null = null;
-
-  const addNode = (node: DraftNode) => {
-    nodes.set(node.id, node);
-    maxCol = Math.max(maxCol, node.col);
-  };
-  const addEdge = (source: string, target: string, kind: EdgeKind = 'flow') => {
-    const id = `${source}->${target}`;
-    if (nodes.has(source) && nodes.has(target) && !edges.some((e) => e.id === id)) {
-      edges.push({ id, source, target, kind, active: false });
-    }
-  };
-  const update = (id: string, patch: Partial<GraphNode>) => {
-    const node = id === 'final' ? final : nodes.get(id);
-    if (node) Object.assign(node, patch);
-  };
-  /** Ensures a review node exists for the review currently in progress. */
-  const openReview = (index: number) => {
-    if (currentReviewId) return currentReviewId;
-    reviewCount += 1;
-    const id = `review-${reviewCount}`;
-    addNode({
-      id,
-      kind: 'review',
-      title: `Devil's Advocate · Review ${reviewCount}`,
-      subtitle: 'Checking budget, timings, coverage…',
-      status: 'working',
-      bornAt: index,
-      col: maxCol + 1,
-    });
-    frontier.forEach((source) => addEdge(source, id));
-    frontier = [id];
-    frontierIsReview = true;
-    currentReviewId = id;
-    return id;
-  };
-
-  const last = Math.min(upTo, events.length - 1);
-  for (let i = 0; i <= last; i++) {
-    const event = events[i];
-    switch (event.type) {
-      case 'run_started':
-        addNode({
-          id: 'brief',
-          kind: 'brief',
-          title: 'Event brief',
-          subtitle: event.recorded
-            ? 'Recorded real run'
-            : event.cached
-              ? 'Replayed from cache'
-              : 'Your inputs, treated as data',
-          status: 'done',
-          bornAt: i,
-          col: 0,
-        });
-        addNode({
-          id: 'mastermind',
-          kind: 'mastermind',
-          title: 'Mastermind',
-          subtitle: 'Breaking the job into steps…',
-          status: 'working',
-          bornAt: i,
-          col: 1,
-        });
-        addEdge('brief', 'mastermind');
-        frontier = ['mastermind'];
-        final = {
-          id: 'final',
-          kind: 'final',
-          title: 'Final plan',
-          subtitle: 'Waiting for the trio…',
-          status: 'pending',
-          bornAt: i,
-          col: 0,
-        };
-        break;
-      case 'agent_thinking':
-        if (event.agent === 'devils_advocate') openReview(i);
-        break;
-      case 'graph_created': {
-        update('mastermind', {
-          status: 'done',
-          subtitle: `Assigned ${event.steps.length} steps`,
-        });
-        const { depth, deps } = stepLayering(event.steps);
-        const base = maxCol + 1;
-        for (const step of event.steps) {
-          if (nodes.has(`step-${step.id}`)) continue;
-          addNode({
-            id: `step-${step.id}`,
-            kind: 'step',
-            title: step.title,
-            subtitle: `${SECTION_LABEL[step.output]} · queued`,
-            status: 'pending',
-            section: step.output,
-            bornAt: i,
-            col: base + (depth.get(step.id) ?? 0),
-          });
-        }
-        const dependedOn = new Set<string>();
-        for (const step of event.steps) {
-          const mine = deps.get(step.id) ?? [];
-          if (mine.length === 0) frontier.forEach((source) => addEdge(source, `step-${step.id}`));
-          mine.forEach((d) => {
-            dependedOn.add(d);
-            addEdge(`step-${d}`, `step-${step.id}`);
-          });
-        }
-        const leaves = event.steps.filter((s) => !dependedOn.has(s.id)).map((s) => `step-${s.id}`);
-        if (leaves.length > 0) {
-          frontier = [...new Set(leaves)];
-          frontierIsReview = false;
-        }
-        break;
-      }
-      case 'step_started':
-        update(`step-${event.stepId}`, { status: 'working', subtitle: 'Workhorse drafting…' });
-        break;
-      case 'step_completed':
-        update(`step-${event.stepId}`, {
-          status: 'done',
-          subtitle: `${event.itemCount} ${SECTION_LABEL[event.section].toLowerCase()} items`,
-        });
-        break;
-      case 'review_completed': {
-        const id = openReview(i);
-        const errors = event.issues.filter((issue) => issue.severity === 'error').length;
-        const blocking = event.risks.filter((r) => r.blocking).length;
-        update(id, {
-          status: event.passed ? 'done' : 'rejected',
-          subtitle: event.passed
-            ? 'Approved: all checks pass'
-            : `Sent back ${event.sendBack.map((s) => SECTION_LABEL[s]).join(', ') || 'work'} · ${errors + blocking} issue${errors + blocking === 1 ? '' : 's'}`,
-        });
-        currentReviewId = null;
-        break;
-      }
-      case 'revision_started': {
-        const reviewId = `review-${reviewCount}`;
-        const id = `fix-${reviewCount}-${event.section}`;
-        if (!nodes.has(id)) {
-          const reviewNode = nodes.get(reviewId);
-          // A fix always hangs off the review that requested it; if no review
-          // exists (unexpected order), it continues from the current frontier.
-          const sources = reviewNode ? [reviewId] : frontier;
-          addNode({
-            id,
-            kind: 'fix',
-            title: `Fix ${SECTION_LABEL[event.section].toLowerCase()}`,
-            subtitle: `Round ${event.round} · Workhorse revising…`,
-            status: 'working',
-            section: event.section,
-            bornAt: i,
-            col: (reviewNode?.col ?? maxCol) + 1,
-          });
-          sources.forEach((source) => addEdge(source, id, reviewNode ? 'sendback' : 'flow'));
-          frontier = reviewNode && !frontierIsReview ? [...frontier, id] : [id];
-          frontierIsReview = false;
-        }
-        break;
-      }
-      case 'revision_completed':
-        update(`fix-${reviewCount}-${event.section}`, {
-          status: 'fixed',
-          subtitle: `Round ${event.round} · fixed ✓`,
-        });
-        break;
-      case 'run_completed':
-      case 'run_failed': {
-        const failed = event.type === 'run_failed';
-        const verified = event.type === 'run_completed' && event.result.verified;
-        update('final', {
-          title: failed ? 'Run stopped' : verified ? 'Final plan · Verified ✓' : 'Final plan',
-          subtitle: failed
-            ? 'The agents hit a snag'
-            : verified
-              ? 'Every deterministic check passed'
-              : 'Needs attention: see audit trail',
-          status: verified ? 'done' : 'attention',
-          bornAt: i,
-        });
-        if (event.type === 'run_completed') update('mastermind', { status: 'done' });
-        break;
-      }
-    }
-  }
-
-  // The final plan always sits one column after everything else and collects
-  // the current frontier, so every path through the graph ends somewhere.
-  if (final) {
-    addNode({ ...final, col: maxCol + 1 });
-    const pending = final.status === 'pending';
-    frontier.forEach((source) => addEdge(source, 'final', pending ? 'pending' : 'flow'));
-  }
-
-  // Layered layout: x by column, rows centred vertically within each column.
-  const columns = new Map<number, string[]>();
-  for (const node of nodes.values()) {
-    columns.set(node.col, [...(columns.get(node.col) ?? []), node.id]);
-  }
-  const positioned: GraphNode[] = [];
-  for (const node of nodes.values()) {
-    const column = columns.get(node.col) ?? [node.id];
-    const row = column.indexOf(node.id);
-    const { col, ...rest } = node;
-    positioned.push({
-      ...rest,
-      x: col * COLUMN_WIDTH,
-      y: (row - (column.length - 1) / 2) * ROW_HEIGHT,
-    });
-  }
+  const builder = new GraphBuilder();
+  events.slice(0, Math.min(upTo, events.length - 1) + 1).forEach((e, i) => builder.apply(e, i));
+  builder.closeFinal();
+  const positioned = layout([...builder.nodes.values()]);
   const working = new Set(positioned.filter((n) => n.status === 'working').map((n) => n.id));
   return {
     nodes: positioned,
-    edges: edges.map((edge) => ({ ...edge, active: working.has(edge.target) })),
+    edges: builder.edges.map((edge) => ({ ...edge, active: working.has(edge.target) })),
   };
 }
 
@@ -356,17 +385,31 @@ export function eventsFromPlan(plan: PlanResult): StreamEvent[] {
     });
   }
 
+  pushAuditRounds(plan, push);
+  push({
+    type: 'run_completed',
+    agent: 'system',
+    message: plan.verified ? 'Plan verified ✓' : 'Plan ready (needs attention)',
+    result: plan,
+  });
+  return events;
+}
+
+/** Sections Workhorse fixed in one review round, per the audit trail. */
+function fixedSections(entries: AuditEntry[]): Section[] {
+  const sections = entries
+    .filter((a) => a.status === 'fixed')
+    .map((a) => a.section)
+    .filter((s): s is Section => s === 'schedule' || s === 'budget' || s === 'checklist');
+  return [...new Set(sections)];
+}
+
+/** Replays each audit round as review → revision events (for saved plans). */
+function pushAuditRounds(plan: PlanResult, push: (event: NewEvent) => void) {
   const rounds = [...new Set(plan.audit.map((a) => a.round))].sort((a, b) => a - b);
   for (const round of rounds) {
     const entries = plan.audit.filter((a) => a.round === round);
-    const sections = [
-      ...new Set(
-        entries
-          .filter((a) => a.status === 'fixed')
-          .map((a) => a.section)
-          .filter((s): s is Section => s === 'schedule' || s === 'budget' || s === 'checklist'),
-      ),
-    ];
+    const sections = fixedSections(entries);
     push({
       type: 'review_completed',
       agent: 'devils_advocate',
@@ -378,44 +421,33 @@ export function eventsFromPlan(plan: PlanResult): StreamEvent[] {
       sendBack: sections,
     });
     for (const section of sections) {
-      const fix = entries.find((a) => a.section === section && a.fix)?.fix ?? 'Revised';
+      const changes = entries.find((a) => a.section === section && a.fix)?.fix ?? 'Revised';
+      const base = { agent: 'workhorse' as const, round, section };
       push({
+        ...base,
         type: 'revision_started',
-        agent: 'workhorse',
         message: `Workhorse revising ${section}`,
-        round,
-        section,
         feedback: [],
       });
       push({
+        ...base,
         type: 'revision_completed',
-        agent: 'workhorse',
         message: `Workhorse fixed ${section} ✓`,
-        round,
-        section,
-        changes: fix,
+        changes,
       });
     }
   }
-  if (rounds.length > 0) {
-    push({
-      type: 'review_completed',
-      agent: 'devils_advocate',
-      message: plan.verified ? "Devil's Advocate approved the plan" : 'Final review complete',
-      round: rounds.length,
-      passed: plan.verified,
-      issues: [],
-      risks: [],
-      sendBack: [],
-    });
-  }
+  if (rounds.length === 0) return;
   push({
-    type: 'run_completed',
-    agent: 'system',
-    message: plan.verified ? 'Plan verified ✓' : 'Plan ready (needs attention)',
-    result: plan,
+    type: 'review_completed',
+    agent: 'devils_advocate',
+    message: plan.verified ? "Devil's Advocate approved the plan" : 'Final review complete',
+    round: rounds.length,
+    passed: plan.verified,
+    issues: [],
+    risks: [],
+    sendBack: [],
   });
-  return events;
 }
 
 function auditToIssue(entry: AuditEntry): Issue {

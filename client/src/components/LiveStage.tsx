@@ -1,9 +1,8 @@
 /*
  * How might we visualise the plan growing over time from the agents' tasks?
- * → Mission control: the trio's status on top, the live dependency graph
- *   filling the stage, and a replay scrubber underneath.
+ * → Mission control: the live dependency graph fills the stage (the trio's
+ *   status sits in the bar above it), with a replay scrubber underneath.
  */
-import { AgentTrio } from './AgentTrio';
 import { ErrorState } from './ErrorState';
 import { GraphStage } from './GraphStage';
 import type { PlanRunState } from '../hooks/usePlanRun';
@@ -41,13 +40,12 @@ interface LiveStageProps {
   onEdit: () => void;
 }
 
-/** The running (or failed) phase: agent status, live graph and replay. */
+/** The running (or failed) phase: live graph and replay. */
 export function LiveStage({ run, onRunLive, onRecorded, onRetry, onEdit }: LiveStageProps) {
   const running = run.status === 'running';
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
       {run.recorded ? <RecordedBanner onRunLive={onRunLive} disabled={running} /> : null}
-      <AgentTrio events={run.events} running={running} />
       {run.status === 'error' ? (
         <ErrorState
           message={run.error ?? 'Something went wrong.'}

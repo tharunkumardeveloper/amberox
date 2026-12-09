@@ -49,6 +49,69 @@ export const LIMITS = {
 
 export type FieldErrors = Partial<Record<keyof FormValues, string>>;
 
+type FieldCheck = (values: FormValues, today: string) => string | undefined;
+
+function checkBudget({ budget: raw }: FormValues): string | undefined {
+  const budget = Number(raw);
+  if (!raw.trim()) return 'Enter your total budget in rupees.';
+  if (!Number.isFinite(budget) || budget <= 0) return 'Budget must be above ₹0.';
+  return budget > LIMITS.budgetMax ? 'That budget is above our ₹10 crore limit.' : undefined;
+}
+
+function checkGuests({ guests: raw }: FormValues): string | undefined {
+  const guests = Number(raw);
+  if (!raw.trim()) return 'How many guests are expected?';
+  const valid =
+    Number.isInteger(guests) && guests >= LIMITS.guestsMin && guests <= LIMITS.guestsMax;
+  return valid
+    ? undefined
+    : `Guests must be a whole number from ${LIMITS.guestsMin} to ${LIMITS.guestsMax}.`;
+}
+
+/** One rule per field; each returns the message to show, or undefined when valid. */
+const CHECKS: Partial<Record<keyof FormValues, FieldCheck>> = {
+  eventType: ({ eventType }) => {
+    const value = eventType.trim();
+    if (!value) return 'Tell us what kind of event this is.';
+    return value.length > LIMITS.eventTypeMax
+      ? `Keep it under ${LIMITS.eventTypeMax} characters.`
+      : undefined;
+  },
+  date: ({ date }, today) =>
+    !date ? 'Pick the event date.' : date < today ? 'The date must be today or later.' : undefined,
+  budget: checkBudget,
+  guests: checkGuests,
+  city: ({ city }) =>
+    city.trim().length > LIMITS.cityMax
+      ? `Keep the city under ${LIMITS.cityMax} characters.`
+      : undefined,
+  notes: ({ notes }) =>
+    notes.trim().length > LIMITS.notesMax
+      ? `Keep notes under ${LIMITS.notesMax} characters.`
+      : undefined,
+  endTime: ({ startTime, endTime }) =>
+    startTime && endTime && endTime <= startTime
+      ? 'End time must be after the start time.'
+      : undefined,
+};
+
+/** Builds the API input from form values that passed validation (optional fields only if set). */
+function toInput(values: FormValues): EventInput {
+  const optional = {
+    city: values.city.trim(),
+    startTime: values.startTime,
+    endTime: values.endTime,
+    notes: values.notes.trim(),
+  };
+  return {
+    eventType: values.eventType.trim(),
+    date: values.date,
+    budget: Math.round(Number(values.budget)),
+    guests: Number(values.guests),
+    ...Object.fromEntries(Object.entries(optional).filter(([, v]) => v)),
+  };
+}
+
 /**
  * Client-side validation mirroring the server's zod schema, so users get
  * instant feedback. The server still validates everything.
@@ -58,46 +121,11 @@ export function validateForm(
   today: string = todayIst(),
 ): { input?: EventInput; errors: FieldErrors } {
   const errors: FieldErrors = {};
-  const eventType = values.eventType.trim();
-  const budget = Number(values.budget);
-  const guests = Number(values.guests);
-
-  if (!eventType) errors.eventType = 'Tell us what kind of event this is.';
-  else if (eventType.length > LIMITS.eventTypeMax)
-    errors.eventType = `Keep it under ${LIMITS.eventTypeMax} characters.`;
-
-  if (!values.date) errors.date = 'Pick the event date.';
-  else if (values.date < today) errors.date = 'The date must be today or later.';
-
-  if (!values.budget.trim()) errors.budget = 'Enter your total budget in rupees.';
-  else if (!Number.isFinite(budget) || budget <= 0) errors.budget = 'Budget must be above ₹0.';
-  else if (budget > LIMITS.budgetMax) errors.budget = 'That budget is above our ₹10 crore limit.';
-
-  if (!values.guests.trim()) errors.guests = 'How many guests are expected?';
-  else if (!Number.isInteger(guests) || guests < LIMITS.guestsMin || guests > LIMITS.guestsMax)
-    errors.guests = `Guests must be a whole number from ${LIMITS.guestsMin} to ${LIMITS.guestsMax}.`;
-
-  if (values.city.trim().length > LIMITS.cityMax)
-    errors.city = `Keep the city under ${LIMITS.cityMax} characters.`;
-  if (values.notes.trim().length > LIMITS.notesMax)
-    errors.notes = `Keep notes under ${LIMITS.notesMax} characters.`;
-  if (values.startTime && values.endTime && values.endTime <= values.startTime)
-    errors.endTime = 'End time must be after the start time.';
-
-  if (Object.keys(errors).length > 0) return { errors };
-  return {
-    errors,
-    input: {
-      eventType,
-      date: values.date,
-      budget: Math.round(budget),
-      guests,
-      ...(values.city.trim() ? { city: values.city.trim() } : {}),
-      ...(values.startTime ? { startTime: values.startTime } : {}),
-      ...(values.endTime ? { endTime: values.endTime } : {}),
-      ...(values.notes.trim() ? { notes: values.notes.trim() } : {}),
-    },
-  };
+  for (const [field, check] of Object.entries(CHECKS) as [keyof FormValues, FieldCheck][]) {
+    const message = check(values, today);
+    if (message) errors[field] = message;
+  }
+  return Object.keys(errors).length > 0 ? { errors } : { errors, input: toInput(values) };
 }
 
 /** Converts a validated input back to form values (used by "Retry"). */

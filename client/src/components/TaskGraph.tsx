@@ -5,7 +5,7 @@
  *   appended as new nodes, and the whole history can be scrubbed and replayed.
  *   The graph is a pure function of the event stream (lib/graph.ts).
  */
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
   Background,
   Controls,
@@ -27,6 +27,7 @@ import {
   NODE_HEIGHT,
   NODE_WIDTH,
   ROW_HEIGHT,
+  type GraphEdge,
   type GraphNode,
   type NodeKind,
   type NodeStatus,
@@ -221,61 +222,69 @@ interface TaskGraphProps {
   reducedMotion: boolean;
 }
 
-function GraphCanvas({ events, upTo, reducedMotion }: TaskGraphProps) {
-  const graph = useMemo(() => buildGraph(events, upTo), [events, upTo]);
-  const { fitView } = useReactFlow();
-  const wrapperRef = useRef<HTMLDivElement>(null);
+type Positions = Map<string, { x: number; y: number; band: number }>;
+
+/** Graph nodes → React Flow nodes at their wrapped positions. */
+function toFlowNodes(
+  graphNodes: GraphNode[],
+  positions: Positions,
+  upTo: number | undefined,
+  reducedMotion: boolean,
+): FlowNode[] {
+  return graphNodes.map((n) => ({
+    id: n.id,
+    type: 'task' as const,
+    position: positions.get(n.id) ?? { x: n.x, y: n.y },
+    data: { ...n, isNew: n.bornAt === upTo && !reducedMotion },
+    width: NODE_WIDTH,
+    height: NODE_HEIGHT,
+    draggable: false,
+    connectable: false,
+    ariaLabel: `${n.title}: ${STATUS_LABEL[n.status]}. ${n.subtitle}`,
+  }));
+}
+
+function edgeStyle(e: GraphEdge) {
+  const color = e.kind === 'flow' && e.active ? EDGE_COLOR.active : EDGE_COLOR[e.kind];
+  const dash = { flow: undefined, pending: '3 5' } as Record<string, string | undefined>;
+  return {
+    color,
+    style: {
+      stroke: color,
+      strokeWidth: e.kind === 'sendback' ? 2 : 1.6,
+      strokeDasharray: e.kind in dash ? dash[e.kind] : '6 4',
+      opacity: e.kind === 'pending' ? 0.7 : 1,
+    },
+  };
+}
+
+/** Graph edges → React Flow edges, with handles chosen from the node positions. */
+function toFlowEdges(
+  graphEdges: GraphEdge[],
+  positions: Positions,
+  reducedMotion: boolean,
+): Edge[] {
+  const origin = { x: 0, y: 0, band: 0 };
+  return graphEdges.map((e) => {
+    const { color, style } = edgeStyle(e);
+    return {
+      id: e.id,
+      source: e.source,
+      target: e.target,
+      ...edgeHandles(positions.get(e.source) ?? origin, positions.get(e.target) ?? origin),
+      type: 'smoothstep',
+      animated: (e.active || e.kind === 'pending') && !reducedMotion,
+      style,
+      markerEnd: { type: MarkerType.ArrowClosed, color, width: 14, height: 14 },
+    };
+  });
+}
+
+/** Tracks the panel size (it changes with the stage, tabs and window); ignores sub-8px jitter. */
+function usePanelSize(ref: RefObject<HTMLDivElement | null>) {
   const [size, setSize] = useState({ width: 0, height: 0 });
-  const layout = useMemo(
-    () => wrapLayout(graph.nodes, size.width, size.height),
-    [graph.nodes, size.width, size.height],
-  );
-
-  const nodes: FlowNode[] = useMemo(
-    () =>
-      graph.nodes.map((n) => ({
-        id: n.id,
-        type: 'task' as const,
-        position: layout.positions.get(n.id) ?? { x: n.x, y: n.y },
-        data: { ...n, isNew: n.bornAt === upTo && !reducedMotion },
-        width: NODE_WIDTH,
-        height: NODE_HEIGHT,
-        draggable: false,
-        connectable: false,
-        ariaLabel: `${n.title}: ${STATUS_LABEL[n.status]}. ${n.subtitle}`,
-      })),
-    [graph, layout, upTo, reducedMotion],
-  );
-
-  const edges: Edge[] = useMemo(
-    () =>
-      graph.edges.map((e) => {
-        const color = e.kind === 'flow' && e.active ? EDGE_COLOR.active : EDGE_COLOR[e.kind];
-        const origin = { x: 0, y: 0, band: 0 };
-        const from = layout.positions.get(e.source) ?? origin;
-        const to = layout.positions.get(e.target) ?? origin;
-        return {
-          id: e.id,
-          source: e.source,
-          target: e.target,
-          ...edgeHandles(from, to),
-          type: 'smoothstep',
-          animated: (e.active || e.kind === 'pending') && !reducedMotion,
-          style: {
-            stroke: color,
-            strokeWidth: e.kind === 'sendback' ? 2 : 1.6,
-            strokeDasharray: e.kind === 'flow' ? undefined : e.kind === 'pending' ? '3 5' : '6 4',
-            opacity: e.kind === 'pending' ? 0.7 : 1,
-          },
-          markerEnd: { type: MarkerType.ArrowClosed, color, width: 14, height: 14 },
-        };
-      }),
-    [graph, layout, reducedMotion],
-  );
-
-  // Track the panel size (it changes with the stage, tabs and window).
   useEffect(() => {
-    const wrapper = wrapperRef.current;
+    const wrapper = ref.current;
     if (!wrapper) return;
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect;
@@ -287,7 +296,28 @@ function GraphCanvas({ events, upTo, reducedMotion }: TaskGraphProps) {
     });
     observer.observe(wrapper);
     return () => observer.disconnect();
-  }, []);
+  }, [ref]);
+  return size;
+}
+
+function GraphCanvas({ events, upTo, reducedMotion }: TaskGraphProps) {
+  const graph = useMemo(() => buildGraph(events, upTo), [events, upTo]);
+  const { fitView } = useReactFlow();
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const size = usePanelSize(wrapperRef);
+  const layout = useMemo(
+    () => wrapLayout(graph.nodes, size.width, size.height),
+    [graph.nodes, size.width, size.height],
+  );
+
+  const nodes = useMemo(
+    () => toFlowNodes(graph.nodes, layout.positions, upTo, reducedMotion),
+    [graph, layout, upTo, reducedMotion],
+  );
+  const edges = useMemo(
+    () => toFlowEdges(graph.edges, layout.positions, reducedMotion),
+    [graph, layout, reducedMotion],
+  );
 
   // Keep the WHOLE graph in frame: re-fit whenever nodes appear, the bands
   // change or the panel resizes, so no edge ever leads off-screen.

@@ -100,6 +100,42 @@ export interface PlanResult {
   source?: 'ai' | 'rules';
   generatedAt: string;
   durationMs: number;
+  /** Deterministic 0–100 readiness score computed by the server's validators. */
+  readiness?: Readiness;
+  /** What the run used: AI calls, models, tokens, time and issues caught. */
+  receipt?: RunReceipt;
+}
+
+/** Mirrors server/src/validators/readiness.ts. */
+export interface Readiness {
+  score: number;
+  label: 'Ready to use' | 'Nearly ready' | 'Needs work';
+  deductions: { reason: string; points: number }[];
+}
+
+/** Mirrors server/src/types.ts RunReceipt. */
+export interface RunReceipt {
+  aiCalls: number;
+  models: string[];
+  tokens: number;
+  durationMs: number;
+  issuesCaught: number;
+  rounds: number;
+}
+
+/** Mirrors server/src/validators/stress.ts. */
+export interface StressScenario {
+  id: 'vendor_cancels' | 'more_guests' | 'rain' | 'late_start';
+  title: string;
+  passed: boolean;
+  detail: string;
+  mitigation?: string;
+}
+
+export interface StressReport {
+  resilience: number;
+  scenarios: StressScenario[];
+  mitigationSource?: 'ai' | 'rules';
 }
 
 export type AgentName = 'mastermind' | 'workhorse' | 'devils_advocate' | 'system';

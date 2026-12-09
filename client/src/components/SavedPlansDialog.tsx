@@ -68,54 +68,72 @@ export function SavedPlansDialog({ open, onClose, onOpenPlan }: SavedPlansDialog
         </button>
       </div>
       <div className="max-h-[60vh] overflow-y-auto p-5">
-        {error ? (
-          <p role="alert" className="text-rose-300">
-            {error}
-          </p>
-        ) : plans === null ? (
-          <div className="space-y-2" aria-label="Loading plans">
-            <div className="skeleton h-14 w-full" />
-            <div className="skeleton h-14 w-full" />
-          </div>
-        ) : plans.length === 0 ? (
-          <p className="text-center text-stone-400">No saved plans yet. Make one and press Save.</p>
-        ) : (
-          <ul className="space-y-2">
-            {plans.map((p) => (
-              <li
-                key={p.id}
-                className="flex items-center gap-3 rounded-xl border border-stone-800 p-3"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium">{p.eventType}</p>
-                  <p className="text-xs text-stone-400">
-                    {p.date ? formatDate(p.date) : ''} ·{' '}
-                    {p.verified ? '✓ Verified' : '⚠ Needs attention'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="btn-primary px-3 py-1.5"
-                  onClick={() => {
-                    onOpenPlan(p.plan);
-                    onClose();
-                  }}
-                >
-                  Open
-                </button>
-                <button
-                  type="button"
-                  className="btn-ghost px-3 py-1.5"
-                  onClick={() => void remove(p.id)}
-                  aria-label={`Delete plan ${p.eventType}`}
-                >
-                  Delete
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <PlanList
+          plans={plans}
+          error={error}
+          onOpen={(plan) => {
+            onOpenPlan(plan);
+            onClose();
+          }}
+          onDelete={(id) => void remove(id)}
+        />
       </div>
     </dialog>
+  );
+}
+
+interface PlanListProps {
+  plans: SavedPlan[] | null;
+  error: string | null;
+  onOpen: (plan: SavedPlan['plan']) => void;
+  onDelete: (id: string) => void;
+}
+
+/** The dialog body: error, loading skeleton, empty state or the list. */
+function PlanList({ plans, error, onOpen, onDelete }: PlanListProps) {
+  if (error) {
+    return (
+      <p role="alert" className="text-rose-300">
+        {error}
+      </p>
+    );
+  }
+  if (plans === null) {
+    return (
+      <div className="space-y-2" aria-label="Loading plans">
+        <div className="skeleton h-14 w-full" />
+        <div className="skeleton h-14 w-full" />
+      </div>
+    );
+  }
+  if (plans.length === 0) {
+    return (
+      <p className="text-center text-stone-400">No saved plans yet. Make one and press Save.</p>
+    );
+  }
+  return (
+    <ul className="space-y-2">
+      {plans.map((p) => (
+        <li key={p.id} className="flex items-center gap-3 rounded-xl border border-stone-800 p-3">
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-medium">{p.eventType}</p>
+            <p className="text-xs text-stone-400">
+              {p.date ? formatDate(p.date) : ''} · {p.verified ? '✓ Verified' : '⚠ Needs attention'}
+            </p>
+          </div>
+          <button type="button" className="btn-primary px-3 py-1.5" onClick={() => onOpen(p.plan)}>
+            Open
+          </button>
+          <button
+            type="button"
+            className="btn-ghost px-3 py-1.5"
+            onClick={() => onDelete(p.id)}
+            aria-label={`Delete plan ${p.eventType}`}
+          >
+            Delete
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }

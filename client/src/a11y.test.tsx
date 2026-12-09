@@ -4,8 +4,8 @@ import axe from 'axe-core';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import fixture from '../../server/src/fixtures/example-run.json';
 import App from './App';
-import { BriefCard } from './components/BriefCard';
-import { PlanView } from './components/PlanView';
+import { BriefCard } from './components/brief/BriefCard';
+import { PlanView } from './components/plan/PlanView';
 import { EMPTY_FORM } from './lib/example';
 import type { PlanResult, StreamEvent } from './types';
 
@@ -99,14 +99,14 @@ describe('accessibility (axe-core)', () => {
         cached
         recorded
         onRunLive={() => {}}
-        canSave
-        emailEnabled={false}
+        emailEnabled
         onSave={async () => 'ok'}
         onEmail={async () => 'ok'}
         onNewPlan={() => {}}
+        onReplan={() => {}}
       />,
     );
-    for (const tab of ['Schedule', 'Budget', 'Checklist', 'Audit trail']) {
+    for (const tab of ['Schedule', 'Budget', 'Checklist', 'Stress test', 'Day-of', 'Audit trail']) {
       fireEvent.click(getByRole('tab', { name: new RegExp(tab) }));
       expect({ tab, violations: await violations(container) }).toEqual({ tab, violations: [] });
     }

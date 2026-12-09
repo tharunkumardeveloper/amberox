@@ -7,6 +7,7 @@ import type {
   IntakeResponse,
   PlanResult,
   StreamEvent,
+  StressReport,
 } from '../types';
 
 /** Base URL of the Amberox API: same origin in production (Vercel /api), localhost:8080 in dev. */
@@ -148,4 +149,15 @@ export async function emailPlan(email: string, plan: PlanResult): Promise<void> 
     body: JSON.stringify({ email, plan }),
   });
   if (!response.ok) throw await toApiError(response);
+}
+
+/** Asks Devil's Advocate to stress-test a finished plan (code checks + AI mitigations). */
+export async function stressTestPlan(plan: PlanResult): Promise<StressReport> {
+  const response = await fetch(`${API_URL}/api/stress-test`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ plan }),
+  });
+  if (!response.ok) throw await toApiError(response);
+  return (await response.json()) as StressReport;
 }

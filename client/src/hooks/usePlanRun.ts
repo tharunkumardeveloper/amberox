@@ -36,6 +36,41 @@ const INITIAL: PlanRunState = {
 
 type Streamer = (onEvent: (event: StreamEvent) => void, signal: AbortSignal) => Promise<void>;
 
+/** Pure reducer: folds one streamed event into the run state. */
+export function applyEvent(prev: PlanRunState, event: StreamEvent): PlanRunState {
+  const events = [...prev.events, event];
+  switch (event.type) {
+    case 'run_started':
+      return { ...prev, events, recorded: prev.recorded || Boolean(event.recorded) };
+    case 'run_completed':
+      return { ...prev, events, status: 'done', result: event.result, input: event.result.input };
+    case 'run_failed':
+      return {
+        ...prev,
+        events,
+        status: 'error',
+        error: event.error,
+        rateLimited: Boolean(event.rateLimited),
+      };
+    default:
+      return { ...prev, events };
+  }
+}
+
+/** State after the request itself failed (network, 4xx/5xx before streaming). */
+function failedState(prev: PlanRunState, error: unknown): PlanRunState {
+  const apiError = error instanceof ApiError ? error : null;
+  return {
+    ...prev,
+    status: 'error',
+    error: apiError?.message ?? 'Something went wrong while planning. Please try again.',
+    fieldErrors: apiError?.fieldErrors,
+    rateLimited: apiError?.status === 429,
+  };
+}
+
+const CLOSED_EARLY = 'The connection closed before the plan was finished. Please try again.';
+
 /**
  * Owns one planning run: streams agent events from the API, collects them in
  * order, and exposes the final plan or a friendly error. Also replays the free
@@ -61,49 +96,13 @@ export function usePlanRun() {
     try {
       await stream((event) => {
         if (event.type === 'run_completed' || event.type === 'run_failed') finished = true;
-        setState((prev) => {
-          const events = [...prev.events, event];
-          switch (event.type) {
-            case 'run_started':
-              return { ...prev, events, recorded: prev.recorded || Boolean(event.recorded) };
-            case 'run_completed':
-              return {
-                ...prev,
-                events,
-                status: 'done',
-                result: event.result,
-                input: event.result.input,
-              };
-            case 'run_failed':
-              return {
-                ...prev,
-                events,
-                status: 'error',
-                error: event.error,
-                rateLimited: Boolean(event.rateLimited),
-              };
-            default:
-              return { ...prev, events };
-          }
-        });
+        setState((prev) => applyEvent(prev, event));
       }, controller.signal);
       if (!finished && !controller.signal.aborted) {
-        setState((prev) => ({
-          ...prev,
-          status: 'error',
-          error: 'The connection closed before the plan was finished. Please try again.',
-        }));
+        setState((prev) => ({ ...prev, status: 'error', error: CLOSED_EARLY }));
       }
     } catch (error) {
-      if (controller.signal.aborted) return;
-      const apiError = error instanceof ApiError ? error : null;
-      setState((prev) => ({
-        ...prev,
-        status: 'error',
-        error: apiError?.message ?? 'Something went wrong while planning. Please try again.',
-        fieldErrors: apiError?.fieldErrors,
-        rateLimited: apiError?.status === 429,
-      }));
+      if (!controller.signal.aborted) setState((prev) => failedState(prev, error));
     }
   }, []);
 

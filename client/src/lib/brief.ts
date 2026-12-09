@@ -1,4 +1,4 @@
-import { LIMITS, type FormValues } from './example';
+import { LIMITS, type FieldErrors, type FormValues } from './example';
 import type { BriefDraft, BriefField, RequiredBriefField } from '../types';
 
 export const REQUIRED_FIELDS: RequiredBriefField[] = ['eventType', 'date', 'budget', 'guests'];
@@ -17,32 +17,44 @@ export const FIELD_LABEL: Record<BriefField, string> = {
 const TIME = /^\d{2}:\d{2}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+const text = (max: number) => (value: string) => {
+  const trimmed = value.trim();
+  return trimmed && trimmed.length <= max ? trimmed : undefined;
+};
+
+const positiveNumber = (max: number, integer: boolean) => (value: string) => {
+  const n = Number(value);
+  const ok =
+    value.trim() !== '' &&
+    Number.isFinite(n) &&
+    n >= 1 &&
+    n <= max &&
+    (!integer || Number.isInteger(n));
+  return ok ? Math.round(n) : undefined;
+};
+
+/** How to read each form field into the draft; undefined means "not usable yet". */
+const PARSERS: { [K in BriefField]: (value: string) => BriefDraft[K] | undefined } = {
+  eventType: text(LIMITS.eventTypeMax),
+  date: (v) => (DATE.test(v) ? v : undefined),
+  budget: positiveNumber(LIMITS.budgetMax, false),
+  guests: positiveNumber(LIMITS.guestsMax, true),
+  city: text(LIMITS.cityMax),
+  startTime: (v) => (TIME.test(v) ? v : undefined),
+  endTime: (v) => (TIME.test(v) ? endOfDay(v) : undefined),
+  notes: text(LIMITS.notesMax),
+};
+
 /**
  * Converts the (string-typed) form into the draft the concierge sees. Only
  * well-formed values are sent, so a half-typed number never confuses it.
  */
 export function formToDraft(values: FormValues): BriefDraft {
-  const draft: BriefDraft = {};
-  const text = (value: string, max: number) => {
-    const trimmed = value.trim();
-    return trimmed && trimmed.length <= max ? trimmed : undefined;
-  };
-  const eventType = text(values.eventType, LIMITS.eventTypeMax);
-  if (eventType) draft.eventType = eventType;
-  if (DATE.test(values.date)) draft.date = values.date;
-  const budget = Number(values.budget);
-  if (values.budget.trim() && Number.isFinite(budget) && budget > 0 && budget <= LIMITS.budgetMax)
-    draft.budget = Math.round(budget);
-  const guests = Number(values.guests);
-  if (values.guests.trim() && Number.isInteger(guests) && guests >= 1 && guests <= LIMITS.guestsMax)
-    draft.guests = guests;
-  const city = text(values.city, LIMITS.cityMax);
-  if (city) draft.city = city;
-  if (TIME.test(values.startTime)) draft.startTime = values.startTime;
-  if (TIME.test(values.endTime)) draft.endTime = endOfDay(values.endTime);
-  const notes = text(values.notes, LIMITS.notesMax);
-  if (notes) draft.notes = notes;
-  return draft;
+  const entries = (Object.keys(PARSERS) as BriefField[]).map((field) => [
+    field,
+    PARSERS[field](values[field]),
+  ]);
+  return Object.fromEntries(entries.filter(([, value]) => value !== undefined)) as BriefDraft;
 }
 
 /** Single-day events: an end time of midnight means the end of that day (23:59). */
@@ -79,4 +91,24 @@ export function describeField(field: BriefField, values: FormValues): string {
   if (field === 'guests') return `${value} guests`;
   if (field === 'notes') return value.length > 28 ? `${value.slice(0, 28)}…` : value;
   return value;
+}
+
+/**
+ * Errors worth showing: format errors for fields that have a value (empty
+ * required fields are listed under the button instead), then server errors.
+ */
+export function visibleErrors(
+  values: FormValues,
+  errors: FieldErrors,
+  server: Record<string, string[]> = {},
+): FieldErrors {
+  const shown: FieldErrors = {};
+  for (const [field, message] of Object.entries(errors) as [BriefField, string][]) {
+    if (values[field].trim() !== '') shown[field] = message;
+  }
+  for (const [field, messages] of Object.entries(server)) {
+    if (messages[0] && field in values && !shown[field as BriefField])
+      shown[field as BriefField] = messages[0];
+  }
+  return shown;
 }
