@@ -1,366 +1,141 @@
 <p align="center">
-  <img src="assets/logo.png" alt="Amberox logo: an amber gem beside the word AMBEROX" width="420" />
+  <img src="assets/logo.png" alt="Amberox logo: an amber gem beside the word AMBEROX" width="400" />
 </p>
 
-<p align="center"><b>Chat about your event. Three AI agents plan it, check it and argue about it until it is safe to use, and you watch the whole thing happen.</b></p>
+<p align="center"><b>An AI event planner where three agents plan, check and argue until the plan is safe to use. Every number is verified in code, not by the model.</b></p>
 
 <p align="center">
   <a href="https://amberox.vercel.app"><img alt="Live demo" src="https://img.shields.io/badge/▶_Live_demo-amberox.vercel.app-f59e0b?style=for-the-badge" /></a>
   <a href="https://github.com/tharunkumardeveloper/amberox/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/tharunkumardeveloper/amberox/ci.yml?branch=main&style=for-the-badge&label=CI&logo=githubactions&logoColor=white" /></a>
-  <img alt="Tests: 28 passing" src="https://img.shields.io/badge/tests-28_passing-10b981?style=for-the-badge&logo=vitest&logoColor=white" />
-  <img alt="Lighthouse: 100 accessibility" src="https://img.shields.io/badge/Lighthouse_a11y-100-10b981?style=for-the-badge&logo=lighthouse&logoColor=white" />
+  <img alt="Tests: 30 passing" src="https://img.shields.io/badge/tests-30_passing-10b981?style=for-the-badge&logo=vitest&logoColor=white" />
+  <img alt="Lighthouse accessibility 100" src="https://img.shields.io/badge/Lighthouse_a11y-100-10b981?style=for-the-badge&logo=lighthouse&logoColor=white" />
+  <img alt="Google Gemini" src="https://img.shields.io/badge/Google_Gemini-8e75b2?style=for-the-badge&logo=googlegemini&logoColor=white" />
+  <img alt="Cloud Run ready" src="https://img.shields.io/badge/Cloud_Run-ready-4285f4?style=for-the-badge&logo=googlecloud&logoColor=white" />
 </p>
+
+**Live:** https://amberox.vercel.app · **Zero-setup demo:** press **Watch a recorded run** to replay a real, unedited agent run instantly (0 AI calls). · More detail: [docs/overview.md](docs/overview.md) · [implementation.md](implementation.md) · [PROMPTS.md](PROMPTS.md) · [SECURITY.md](SECURITY.md)
 
 <p align="center">
-  <a href="implementation.md">Implementation notes</a> ·
-  <a href="PROMPTS.md">Prompts &amp; iteration log</a> ·
-  <a href="SECURITY.md">Security</a> ·
-  <a href="https://amberox.vercel.app/health">API health</a>
+  <img src="docs/screenshots/2-agents-live.jpg" alt="A real catch: Devil's Advocate rejects the checklist because it has no permissions task, a red send-back edge leads to a Fix checklist node, and Workhorse adds it before the plan is verified" width="900" />
+  <br/><sub>A real catch: Devil's Advocate's code check rejects a checklist with no permissions task → Workhorse fixes it → 5/5 checks pass → <b>Verified ✓</b></sub>
 </p>
 
-> **In one minute**
->
-> - **Problem.** Planning an event by hand is slow, and overspending, clashing timings and forgotten tasks show up too late. A single AI drafts quickly but does not catch its own mistakes.
-> - **Solution.** You describe the event in plain words. A concierge fills a brief, then **Mastermind** splits the job into a dependency graph, **Workhorse** builds the schedule, budget and checklist, and **Devil's Advocate** checks every number **in code** and sends the work back until it passes.
-> - **3 agents · 5 code validators · up to 2 revision rounds · a verified plan in about 15–30 s.** "Verified ✓" is shown only when every deterministic check passes.
-> - **Try it with no setup:** press **Watch a recorded run** to replay a real, unedited agent run instantly. It makes **0 AI calls**, so the demo works even when the free-tier quota is used up.
+## Chosen Vertical
 
-<p align="center">
-  <img src="docs/agents-live.gif" alt="Animated demo: the user types an event into the chat, the brief card fills itself, then the agents run live: Mastermind creates steps, Workhorse drafts them, Devil's Advocate rejects the checklist, Workhorse fixes it, and the plan is verified while the task graph grows" width="900" />
-</p>
+**The Agent Trio: AI Event Planner.** The user gives the event type, date, budget and number of guests (by chatting or with a form). Three AI agents then work as a team to produce a **schedule, budget split and checklist**:
 
----
+| Agent | Emblem | Job in Amberox |
+| --- | --- | --- |
+| **Mastermind** | amber hexagon with a step graph | Breaks the job into a dependency graph of steps and assigns each one |
+| **Workhorse** | blue gear with a horseshoe | Completes each step (parallel where steps are independent) and fixes what is sent back |
+| **Devil's Advocate** | rose shield with horns and a magnifier | Checks every number with **5 code validators** plus an AI risk review, and sends work back with exact findings |
 
-## How Amberox meets the judging criteria
+## Approach & Logic
 
-| Criterion | Evidence (click through) |
-| --- | --- |
-| **Problem statement alignment** | Every line of the brief maps to a feature and a file: [Requirement map](#requirement--feature--file). The trio's roles are exactly the brief's: [`mastermind.ts`](server/src/agents/mastermind.ts), [`workhorse.ts`](server/src/agents/workhorse.ts), [`devilsAdvocate.ts`](server/src/agents/devilsAdvocate.ts), loop in [`orchestrator.ts`](server/src/agents/orchestrator.ts). |
-| **Code quality** | TypeScript strict on both sides; one shared event contract ([`server/src/types.ts`](server/src/types.ts) ↔ [`client/src/types.ts`](client/src/types.ts)); zod schemas for input and model output; pure, unit-tested validators; ESLint + Prettier with zero warnings in CI. |
-| **Security** | zod `.strict()` on every request, 3-layer prompt-injection guard, model output never trusted, helmet, CORS allow-list, per-route rate limits (429 tested), secrets only in env, owner-only Firestore rules. See [Security](#security) and [SECURITY.md](SECURITY.md). |
-| **Efficiency** | Flash for thinking, Flash-Lite for drafting, Groq for chat; independent steps run in parallel; the AI review runs once and later rounds are checked by code; 15-min cache; recorded demo uses 0 calls; Lighthouse **99–100 performance**. See [Efficiency](#efficiency). |
-| **Testing** | **28 Vitest tests** (15 server, 13 client) covering validators, input limits, injection, retry, model fallback, the revision loop, the budget safety net, 400/429, CORS, the concierge and graph connectivity; CI on every push; live edge-case log in [PROMPTS.md](PROMPTS.md#4-iteration-log). See [Testing](#testing). |
-| **Accessibility** | Lighthouse **100** accessibility on mobile and desktop; labels on every field, `aria-live` agent log, keyboard-navigable tabs and graph, visible focus, reduced-motion support, colour never the only signal. See [Accessibility](#accessibility). |
+1. **The model proposes, code decides.** A single AI "may not catch its own mistakes", so the rules that matter are TypeScript functions in [`server/src/validators/`](server/src/validators), not questions to the model: the budget total, overlapping or out-of-window slots, per-guest spend, essential tasks per event type, and a cycle-free step graph.
+2. **Precise feedback, targeted fixes.** Devil's Advocate sends back findings such as *"Line items add up to ₹52,000, which is ₹2,000 over the ₹50,000 budget"*. Workhorse revises only the failing sections, for at most 2 rounds. If the budget still doesn't fit, a code safety net trims it.
+3. **"Verified ✓" is earned.** The badge appears only when every deterministic check passes. Anything unresolved is shown openly in the audit trail.
+4. **Right-sized models with fallback.** Gemini 3.5 Flash thinks (Mastermind, review), Flash-Lite drafts (Workhorse), and Groq gpt-oss runs the ~1 s chat concierge. On a rate limit: next Gemini model → Groq → one visible wait.
+5. **Show the work.** The run streams over SSE, so the user watches the task graph grow, sees each rejection and fix, and can replay it.
 
-## Problem statement
-
-> "The Agent Trio (AI Event Planner). Organising an event, whether it's a college fest, workshop or
-> birthday party, means deciding the schedule, splitting a limited budget and keeping track of many
-> small tasks. Doing this by hand takes time, and problems like overspending, clashing timings or
-> forgotten items often show up too late. A single AI can draft a plan quickly, but it may not catch
-> its own mistakes. Your challenge is to build and deploy an AI Event Planner web app where the user
-> enters the event type, date, budget and number of guests, and three AI agents work as a team to
-> create a schedule, budget split and checklist:
-> - Mastermind: breaks the task into steps and assigns them
-> - Workhorse: completes each step
-> - Devil's Advocate: checks for mistakes and risks, and sends work back to be fixed
->
-> The goal is a plan that is practical, checked and ready to use."
-
-## How the Agent Trio works
+## How the Solution Works
 
 ```mermaid
 flowchart TD
-    U([You: chat or type the brief]) --> C["Concierge (Groq gpt-oss-120b)<br/>chat → brief fields"]
-    C --> V0{"zod: every field valid?<br/>type · date ≥ today · ₹ · guests 1–5000"}
-    V0 -- "invalid field dropped,<br/>user asked again" --> C
-    V0 -- "brief ready" --> M["MASTERMIND (Gemini Flash)<br/>steps + dependsOn + constraints"]
-    M --> G{"Graph validator<br/>no cycles · valid refs ·<br/>covers schedule, budget, checklist"}
-    G -- "invalid: retry once<br/>with the exact error" --> M
-    G -- "valid: topological levels" --> W["WORKHORSE (Gemini Flash-Lite)<br/>runs each level in parallel<br/>→ schedule · budget · checklist"]
-    W --> D["DEVIL'S ADVOCATE<br/>1 · 5 code validators<br/>2 · round 0 only: Gemini risk review"]
+    U([You: chat or type the brief]) --> C["Concierge (Groq)<br/>chat → brief fields"]
+    C --> V0{"zod: every field valid?"}
+    V0 -- "invalid field dropped, user asked again" --> C
+    V0 -- "brief ready" --> M["MASTERMIND (Gemini Flash)<br/>steps + dependsOn + assignedTo"]
+    M --> G{"Graph validator<br/>no cycles · valid refs · full coverage"}
+    G -- "invalid: retry once with the exact error" --> M
+    G -- "valid" --> W["WORKHORSE (Gemini Flash-Lite)<br/>schedule · budget · checklist<br/>(independent steps in parallel)"]
+    W --> D["DEVIL'S ADVOCATE<br/>5 code validators + AI risk review"]
     D --> P{"All checks pass?"}
-    P -- "no, round < 2:<br/>precise feedback e.g. ₹2,000 over" --> F["Workhorse fixes only<br/>the failing sections"]
-    F --> D
-    P -- "yes" --> OK(["Final plan · Verified ✓<br/>+ audit trail"])
-    P -- "no, 2 rounds used" --> S["Code safety net:<br/>budget trimmed to fit"] --> R(["Plan with unresolved<br/>issues shown openly"])
+    P -- "no (≤ 2 rounds): exact findings" --> F["Workhorse fixes only<br/>the failing sections"] --> D
+    P -- "yes" --> OK(["Plan · Verified ✓ + audit trail"])
+    P -- "no, rounds used" --> S["Code safety net"] --> R(["Plan with open issues shown"])
 
     classDef agent fill:#3b2a07,stroke:#f59e0b,color:#fde68a
     classDef code fill:#0f2a24,stroke:#10b981,color:#a7f3d0
-    classDef user fill:#1c1917,stroke:#a8a29e,color:#e7e5e4
-    class M,W,C agent
+    class M,W,C,D agent
     class G,V0,P,S code
-    class D agent
-    class U,OK,R,F user
 ```
 
-**The model proposes, code decides.** The hard rules (budget total, overlapping slots, time window,
-per-guest spend, essential tasks, cycle-free graph) are TypeScript functions in
-[`server/src/validators/`](server/src/validators), not questions to the model. Devil's Advocate
-sends back their **exact** findings ("Line items add up to ₹52,000, which is ₹2,000 over the
-₹50,000 budget"), so each fix is targeted.
+**Stack:** React 19 + Vite + Tailwind 4 + React Flow (client); Express 5 + zod 4 + `@google/genai` (API). Both run in **one Vercel project**: a static SPA plus the Express app as a Node.js Vercel Function on the same origin (`/api/*`). The finished plan offers schedule timeline, budget meter and donut with per-guest cost, a tickable checklist, the audit trail and the task graph with replay. It can be exported via Copy, Print / PDF and `.ics` (Google Calendar), or saved to **My plans** on the device.
 
-### What happens on one request
+## Assumptions Made
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant B as Browser (React)
-    participant A as API (Express, Vercel Function)
-    participant Q as Groq
-    participant G as Gemini
-    B->>A: POST /api/intake {messages, brief}
-    A->>Q: concierge prompt (conversation as DATA)
-    Q-->>A: reply + proposed fields (JSON schema)
-    A-->>B: brief with only validated fields
-    B->>A: POST /api/plan {brief}
-    A-->>B: SSE run_started
-    A->>G: Mastermind → step graph
-    A-->>B: SSE graph_created (graph starts growing)
-    par independent steps in parallel
-        A->>G: Workhorse step
-        A-->>B: SSE step_started / step_completed
-    end
-    A->>A: 5 validators (code)
-    A->>G: risk review (round 0 only)
-    A-->>B: SSE review_completed (rejections shown)
-    loop at most 2 rounds
-        A->>G: Workhorse revision
-        A-->>B: SSE revision_completed
-        A->>A: re-check by code
-    end
-    A-->>B: SSE run_completed {plan, checks, audit}
-    Note over A,G: On a 429: next Gemini model → Groq → one visible wait
-```
+- **Single-day events** in **India**: amounts are in **₹ (INR)**, and the date must be today or later (Asia/Kolkata).
+- An end time of **midnight** ("till 12 at night") means the **end of that day** (23:59), never 00:00 at the start.
+- Guests range from **1 to 5,000** and budgets go up to ₹10 crore. Start and end times are optional; without them Workhorse picks a realistic length for the event type (a party 3–5 h, a fest 8–10 h).
+- **Costs are AI estimates** for planning. Confirm them with vendors; the app says so next to the budget.
+- Every event needs a venue, food and invitations/registration. On top of that: fests need permissions and volunteers/security, workshops need speakers and AV/equipment, and parties need decorations.
+- No account is needed. Saved plans stay in the browser (localStorage), so nothing personal is stored on a server.
 
-### Architecture and deployment
+## Requirement Coverage
 
-```mermaid
-flowchart LR
-    subgraph Vercel["Vercel: one project, one origin (amberox.vercel.app)"]
-        UI["Static SPA: React 19 + Vite + Tailwind<br/>chat · live stage · plan"]
-        API["/api/* → Vercel Function (Node 22)<br/>Express 5 · helmet · rate limits · zod · SSE"]
-        CACHE[("15-min<br/>replay cache")]
-        REC[("Recorded<br/>real run")]
-    end
-    subgraph AI["AI providers"]
-        GEM["Google Gemini<br/>3.5 Flash / Flash-Lite"]
-        GROQ["Groq<br/>gpt-oss-120b / 20b"]
-    end
-    subgraph Google["Firebase"]
-        AUTH["Auth (Google sign-in)"]
-        FS[("Firestore<br/>users/{uid}/plans")]
-    end
-    N8N["n8n (optional)<br/>Gmail + Calendar"]
-    UI -- "POST /api/intake, /api/plan (SSE)" --> API
-    API --> GEM
-    API --> GROQ
-    API --- CACHE
-    API --- REC
-    UI -- "optional save" --> AUTH --> FS
-    API -- "X-Amberox-Secret" --> N8N
-```
-
-## Features
-
-Each feature started as a **"How might we…?"** question. The answer is how it is shown on screen.
-
-| How might we… | Feature | Where |
+| Problem statement says… | Amberox feature | Rule / file |
 | --- | --- | --- |
-| …make starting feel like talking, not filling a form? | **Chat concierge** (Groq, about 1 s per reply) understands "next Friday", "50k", "1.5 lakh" and "9am to 6pm". The **brief card fills itself**, changed fields flash, a ring counts the 4 required fields, and quick-reply chips suggest the next answer. The form stays editable. | `ConversationPanel.tsx`, `BriefCard.tsx`, `useConcierge.ts`, `server/src/agents/concierge.ts` |
-| …let anyone try it instantly, even with no AI quota left? | **Watch a recorded run** replays a real, unedited live run with its original timing (0 AI calls) and is clearly labelled. A rate-limit error offers the same button. | `server/src/lib/recordedRun.ts`, `GET /api/plan/example`, `ErrorState.tsx` |
-| …show the agents arguing without a wall of logs? | **Agent messages in the chat**: one colour per agent, a ✕ Rejected or ✓ Approved stamp, typing dots while an agent works, and a live trio status strip. | `AgentMessages.tsx`, `AgentTrio.tsx`, `TrioLoop.tsx` |
-| …see the plan's structure **grow over time**? | **Task graph** (React Flow) rebuilt from the event stream: brief → Mastermind → steps (with real dependencies) → review → fixes → final plan. The final node waits from the start so the graph is always connected. Long chains snake across rows, and a **replay scrubber** (1×/2×/4×) re-grows it. | `GraphStage.tsx`, `TaskGraph.tsx`, `client/src/lib/graph.ts`, `GraphReplay.tsx` |
-| …let people trust a plan an AI made? | **5 check chips** and a **Verified ✓** badge that appears only when every code check passes, plus count-up stats (issues caught, fixed, time taken). | `PlanView.tsx`, `VerifiedBadge.tsx`, `CountUp.tsx` |
-| …make overspending impossible to miss? | **Budget meter** (allocated vs total), an SVG **donut**, a table with % and **per-guest cost**, and a code safety net that never ships an overspent plan. | `BudgetTab.tsx`, `BudgetMeter.tsx`, `DonutChart.tsx`, `orchestrator.ts → fitBudget` |
-| …make clashing timings visible at a glance? | **Day timeline** with blocks sized by duration, plus a table view. | `ScheduleTab.tsx` |
-| …make forgotten items unlikely? | **Tickable checklist** grouped by due window, with a progress bar. Ticks are saved locally. | `ChecklistTab.tsx` |
-| …show the value of the critic? | **Audit trail**: what was caught, by a code validator or the AI review, and how it was fixed, plus risks and mitigations. | `AuditTrail.tsx`, `RisksPanel.tsx` |
-| …make it work on a phone? | One screen on desktop (no page scroll). On mobile, a **Chat / Live / Plan** tab bar switches automatically as the run progresses, and the brief opens as a bottom sheet. | `App.tsx`, `MobileChrome.tsx` |
-| …take the plan anywhere? | **Copy**, **Print / PDF**, **.ics** download (RFC 5545), **Save** to Firestore with Google sign-in, and optional **Email me this plan** (n8n). | `PlanView.tsx`, `lib/ics.ts`, `lib/plans.ts`, `server/src/routes/email.ts` |
+| "user enters the event type, date, budget and number of guests" | Chat concierge **or** brief form, zod-validated | [`schemas/input.ts`](server/src/schemas/input.ts), [`BriefCard.tsx`](client/src/components/BriefCard.tsx) |
+| "three AI agents work as a team" | Orchestrated loop, streamed live | [`orchestrator.ts`](server/src/agents/orchestrator.ts) |
+| "Mastermind: breaks the task into steps and assigns them" | Dependency graph `{id, title, dependsOn, assignedTo}` | [`mastermind.ts`](server/src/agents/mastermind.ts), `graph.cycle` |
+| "Workhorse: completes each step" | Topological, parallel execution + targeted revisions | [`workhorse.ts`](server/src/agents/workhorse.ts) |
+| "Devil's Advocate: checks for mistakes and risks, and sends work back to be fixed" | 5 validators + AI risk review, ≤ 2 revision rounds | [`devilsAdvocate.ts`](server/src/agents/devilsAdvocate.ts) |
+| "schedule, budget split and checklist" | Timeline, budget donut + table, grouped checklist | [`ScheduleTab`](client/src/components/ScheduleTab.tsx), [`BudgetTab`](client/src/components/BudgetTab.tsx), [`ChecklistTab`](client/src/components/ChecklistTab.tsx) |
+| "overspending" | Exact rupee gap + code safety net | `budget.over_total` in [`budget.ts`](server/src/validators/budget.ts), `fitBudget` |
+| "clashing timings" | Overlap, window and order checks | `schedule.overlap` / `schedule.out_of_window` in [`schedule.ts`](server/src/validators/schedule.ts) |
+| "forgotten items" | Essentials per event type + due-date feasibility | `checklist.missing_essential` in [`checklist.ts`](server/src/validators/checklist.ts) |
+| "a single AI … may not catch its own mistakes" | Verification by code; badge only when all pass | [`validators/index.ts`](server/src/validators/index.ts) |
+| "practical, checked and ready to use" | Audit trail, per-guest cost, Copy / PDF / `.ics` / save | [`AuditTrail.tsx`](client/src/components/AuditTrail.tsx), [`ics.ts`](client/src/lib/ics.ts) |
+| "build and deploy" | Live on Vercel; Cloud Run config included | [`vercel.json`](vercel.json), [`Dockerfile`](Dockerfile), [`cloudbuild.yaml`](cloudbuild.yaml) |
 
-### Screenshots
+## What Makes It Different
 
-| Chat fills the brief | Agents at work: rejection → fix, graph growing |
-| --- | --- |
-| ![Chat conversation on the left; the brief card on the right filled with College tech fest, 8 Jan 2027, 200 guests, ₹50,000, Chennai, 09:00–18:00](docs/screenshots/1-chat-brief.jpg) | ![Live stage: Devil's Advocate rejected the checklist, a red send-back edge leads to a Fix checklist node while Workhorse revises it](docs/screenshots/2-agents-live.jpg) |
-| **Verified plan** | **Task graph (snake layout)** |
-| ![Verified plan with five passing check chips, stats and the schedule timeline](docs/screenshots/3-verified-plan.jpg) | ![Completed task graph across rows: brief, Mastermind, three steps, review, fix, final plan](docs/screenshots/6-graph.jpg) |
-| **Budget** | **Audit trail** |
-| ![Budget meter, donut chart and per-guest table](docs/screenshots/4-budget.jpg) | ![Audit trail listing the issues caught by validators and how each was fixed](docs/screenshots/5-audit-trail.jpg) |
+- **Live task dependency graph with replay.** It grows from the event stream (brief → steps → review → fix → final), with send-back edges and a 1×/2×/4× scrubber.
+- **Chat-first concierge.** It understands "next Friday", "50k", "1.5 lakh" and "till midnight", fills the brief card live, and re-validates every field.
+- **Zero-quota demo mode.** A recorded real run replays with its original timing, and a rate-limit error offers it too.
+- **Gemini → Groq fallback chain** with a single visible wait, so a run rarely fails on the free tier.
+- **Distinct agent emblems** and colours, so you can tell at a glance who is speaking.
+- **A real prompt-iteration log** of 21 entries, with the failures that shaped each prompt: [PROMPTS.md](PROMPTS.md).
 
-<p align="center"><img src="docs/screenshots/7-mobile.jpg" alt="Three phone screens: the chat, the live task graph and the verified plan, with the Chat / Live / Plan tab bar" width="720" /></p>
+## Google Services
 
-## Requirement → feature → file
-
-| Requirement (problem statement / brief) | Feature | File(s) |
+| Service | Use | File(s) |
 | --- | --- | --- |
-| User enters event type, date, budget, guests | Chat concierge **or** editable brief card (+ city, times, notes), both zod-validated | `client/src/components/BriefCard.tsx`, `server/src/schemas/input.ts`, `server/src/schemas/intake.ts` |
-| Three AI agents work as a team | Orchestrated agent loop streamed live | `server/src/agents/orchestrator.ts`, `server/src/routes/plan.ts` |
-| **Mastermind** breaks the task into steps and assigns them | Dependency graph `{id, title, dependsOn, assignedTo, output}` + constraints | `server/src/agents/mastermind.ts`, `server/src/prompts/mastermind.ts` |
-| **Workhorse** completes each step | Topological execution, parallel per level; targeted revisions | `server/src/agents/workhorse.ts`, `server/src/prompts/workhorse.ts` |
-| **Devil's Advocate** checks mistakes and risks, sends work back | 5 code validators + AI risk review, precise feedback, max 2 rounds | `server/src/agents/devilsAdvocate.ts`, `server/src/validators/*` |
-| Schedule | Day timeline + table | `ScheduleTab.tsx`, `server/src/validators/schedule.ts` |
-| Budget split | Meter, donut, per-guest table | `BudgetTab.tsx`, `server/src/validators/budget.ts`, `perGuest.ts` |
-| Checklist | Grouped, tickable checklist | `ChecklistTab.tsx`, `server/src/validators/checklist.ts` |
-| Catch overspending | Budget validator with the exact gap + code safety net | `server/src/validators/budget.ts`, `orchestrator.ts` |
-| Catch clashing timings | Overlap + window + order validator | `server/src/validators/schedule.ts` |
-| Catch forgotten items | Essentials per event type + due-date feasibility | `server/src/validators/checklist.ts` |
-| "A single AI may not catch its own mistakes" | Verification by code, not by the model; Verified badge rule | `server/src/validators/index.ts`, `VerifiedBadge.tsx` |
-| Practical, checked, ready to use | Audit trail, copy / print / .ics / save / email | `AuditTrail.tsx`, `PlanView.tsx`, `client/src/lib/ics.ts` |
-| Build and deploy a web app | Live on **Vercel**: static SPA + the Express API as a Vercel Function on the same origin (`/api/*`, `/health`) | `vercel.json`, `api/index.js`, `server/src/vercel.ts` |
-
-## Google services
-
-| Service | Role in Amberox | File(s) |
-| --- | --- | --- |
-| **Gemini API** (`gemini-3.5-flash`, `gemini-3.5-flash-lite`, via `@google/genai`) | Powers the three agents in JSON mode with a response schema. Flash runs Mastermind and Devil's Advocate, Flash-Lite runs Workhorse, with automatic model fallback on rate limits. | `server/src/lib/llm.ts`, `server/src/lib/agentJson.ts`, `server/src/agents/*` |
-| **Firebase Authentication** (Google sign-in) | Optional sign-in so users can save and reopen plans. Lazy-loaded. | `client/src/lib/firebase.ts`, `client/src/hooks/useAuth.ts` |
-| **Cloud Firestore** | Stores saved plans at `users/{uid}/plans/{id}`. Security rules limit each user to their own plans. | `client/src/lib/plans.ts`, `firestore.rules` |
-| **Gmail** + **Google Calendar** (via n8n, optional) | Emails the plan and adds the event to the calendar. A standard `.ics` download also works with Google Calendar without signing in. | `n8n/send-plan.json`, `server/src/routes/email.ts`, `client/src/lib/ics.ts` |
-
-Groq (`openai/gpt-oss-120b`) powers the chat concierge, because it answers in about 1 s. It is also the agents' last-resort fallback when every Gemini model is rate-limited.
+| **Gemini API** (`gemini-3.5-flash`, `gemini-3.5-flash-lite`, `@google/genai`) | Powers all three agents in JSON mode with a response schema, with model fallback on 429 | [`llm.ts`](server/src/lib/llm.ts), [`agents/`](server/src/agents) |
+| **Google Cloud Run** (deploy config) | One container serving the client + API in asia-south1, with secrets from Secret Manager. *Deployed on Vercel; the Cloud Run config is included and tested locally.* | [`Dockerfile`](Dockerfile), [`cloudbuild.yaml`](cloudbuild.yaml) |
+| **Google Calendar** | `.ics` export (RFC 5545) that imports into Google Calendar; optional n8n flow sends the plan by Gmail and adds the event to Calendar | [`ics.ts`](client/src/lib/ics.ts), [`n8n/send-plan.json`](n8n/send-plan.json) |
 
 ## Security
 
-Full details are in **[SECURITY.md](SECURITY.md)**. Highlights:
-
-- **zod on every input**, with length limits and `.strict()`: `server/src/schemas/input.ts`, `server/src/schemas/intake.ts`. Model output is validated too: `server/src/schemas/plan.ts`.
-- **Prompt-injection guard in 3 layers**:
-  1. Delimiter stripping (`cleanText`).
-  2. JSON-encoded `<event_data>` / `<conversation>` blocks plus a DATA rule in every system prompt (`server/src/prompts/shared.ts`).
-  3. Code validators decide "Verified", so injected text cannot fake a pass.
-  
-  The concierge only *proposes* fields, and each one is re-validated (`sanitizeBrief`).
-- **helmet**, **CORS limited to `FRONTEND_URL`**, **express-rate-limit** (global plus per route; the 13th plan request in 10 minutes gets 429, which is tested), small body limits: `server/src/app.ts`, `server/src/routes/*.ts`.
-- **API keys are server-side only** (Gemini, Groq, n8n secret), and env is validated at startup: `server/src/config.ts`. `.env*` files are git-ignored.
-- **Firestore rules**: owner-only read, create and delete, with schema-checked documents: `firestore.rules`. Vercel adds security headers: `vercel.json`.
+zod `.strict()` with length limits on every request, and model output is schema-validated too. A 3-layer prompt-injection guard strips delimiters, sends JSON-encoded data blocks with a DATA rule, and lets code decide "Verified". Also: helmet, a CORS allow-list, per-route rate limits (429 tested), small body limits, and API keys only in server env. Details: [SECURITY.md](SECURITY.md).
 
 ## Accessibility
 
-**Lighthouse accessibility: 100 on mobile and desktop.**
-
-- Semantic landmarks (`header`, `main`, labelled sections), a skip link, and one `h1`: `App.tsx`, `Header.tsx`.
-- **Every input has a `<label>`**. Hints and errors are linked with `aria-describedby` and `aria-invalid`, and the composer has a character counter: `BriefCard.tsx`, `ConversationPanel.tsx`.
-- **`role="log"` + `aria-live`** on the conversation and agent messages. Run phases are announced to screen readers, including mobile view switches. Replay position and toasts are live regions too.
-- **Keyboard**: the composer sends with Enter; plan tabs follow the ARIA tabs pattern with arrow keys; the native `<dialog>` returns focus; graph nodes are focusable with descriptive labels.
-- **Visible amber focus ring** everywhere. **Reduced motion**: with `prefers-reduced-motion`, no animation runs (verified: 0 running animations).
-- **WCAG AA contrast** on the dark theme. Colour is never the only signal (✓/✕ icons and text labels). The graph has a screen-reader list alternative. There is a print stylesheet.
+Lighthouse **100** on mobile and desktop. Every field has a label with linked errors. The conversation is a `role="log"` + `aria-live` region. Tabs follow the ARIA pattern with arrow keys, the dialog is a native `<dialog>`, focus rings are visible, `prefers-reduced-motion` is honoured, and colour is never the only signal.
 
 ## Testing
 
-**28 automated tests** run on every push in [CI](.github/workflows/ci.yml): lint → typecheck → test → build for both apps.
-
-| Suite | What it proves |
-| --- | --- |
-| `server/tests/validators.test.ts` (5) | Exact rupee gap when over budget, zero or negative lines, overlapping / out-of-window / unsorted slots, per-guest sanity (a warning when unavoidable), graph cycles, unknown refs and parallel levels, checklist essentials and past due dates |
-| `server/tests/input.test.ts` (3) | Empty body, negative budget, guest range, past date, length limits, bad times, unknown fields, **prompt-injection text stays inside the data block** |
-| `server/tests/agents.test.ts` (5) | JSON parsing (fenced), **retry exactly once** then a friendly error, **Gemini → Groq fallback on 429** plus one visible wait, revision loop **fixes and verifies**, **stops after 2 rounds** and then the **budget safety net** fits the plan |
-| `server/tests/api.test.ts` (2) | `/health`, **400** field errors, CORS allow/deny, helmet header, graceful email 503, **recorded example uses 0 AI calls**, concierge drops invalid fields and strips fake tags, **429 rate limit** |
-| `client/src/lib/graph.test.ts` | The graph grows from events and **stays connected at every replay position** (including 2 revision rounds, self-dependencies, unknown ids and cycles) |
-| `client/src/lib/sse.test.ts`, `ics.test.ts` | SSE frame parser (split chunks, heartbeats) and the `.ics` format |
-
-Manual and live checks are logged in [PROMPTS.md §4–5](PROMPTS.md#4-iteration-log): prompt injection, Tamil input, a ₹1,000 budget for 200 guests, 5,000 guests, nonsense input, an event in 2 days, 6 parallel runs, a Groq-only run, and chat injection. Puppeteer confirmed no page scroll at 1440×900, 390×844 and 360×740, with 0 console errors.
+**30 Vitest tests** (16 server, 14 client) run on every push in [CI](.github/workflows/ci.yml): lint → typecheck → test → build. They cover validators, input limits and injection, midnight end times, retry and the Gemini → Groq fallback, the revision loop and budget safety net, 400/404/429, CORS, the zero-call recorded run, the concierge, the Cloud Run static mode, graph connectivity, SSE parsing, `.ics` and saved plans. Per-suite table: [docs/overview.md](docs/overview.md#testing).
 
 ## Efficiency
 
-| Lighthouse (production build) | Performance | Accessibility | Best practices | SEO |
-| --- | --- | --- | --- | --- |
-| Desktop | **100** | **100** | **100** | **100** |
-| Mobile (simulated 4G, 4× CPU) | **99** | **100** | **100** | **100** |
+Flash-Lite drafts and Flash only thinks. Independent steps run in parallel, the AI review runs once (later rounds are checked by code), identical requests replay from a 15-minute cache, and the demo uses 0 calls. Lighthouse performance is **100 desktop / 99 mobile**, and the main JS is about 98 kB gzip.
 
-- **Right-sized models**: Flash to think, Flash-Lite to draft, Groq for chat. Low thinking level, and a JSON schema in every request so retries are rare: `server/src/lib/llm.ts`.
-- **No wasted calls**:
-  - Independent steps run in parallel.
-  - The AI risk review runs once; later rounds are checked by code only.
-  - A client disconnect aborts the run.
-  - Identical requests within 15 minutes replay from cache: `server/src/agents/orchestrator.ts`, `server/src/lib/cache.ts`.
-- **0-quota demo**: the recorded real run is served from a 14 KB fixture.
-- **Small, fast client**: the main JS is about 98 kB gzip; React Flow and Firebase are lazy-loaded; charts are hand-written SVG; decorative glows animate only `transform` (no blur filters), so mobile blocking time is 20 ms.
-
-## Tech stack
-
-<p>
-  <img alt="React" src="https://img.shields.io/badge/React_19-20232a?style=for-the-badge&logo=react&logoColor=61dafb" />
-  <img alt="Vite" src="https://img.shields.io/badge/Vite_8-646cff?style=for-the-badge&logo=vite&logoColor=white" />
-  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178c6?style=for-the-badge&logo=typescript&logoColor=white" />
-  <img alt="Tailwind CSS" src="https://img.shields.io/badge/Tailwind_CSS_4-0f172a?style=for-the-badge&logo=tailwindcss&logoColor=38bdf8" />
-  <img alt="React Flow" src="https://img.shields.io/badge/React_Flow-ff0072?style=for-the-badge&logo=react&logoColor=white" />
-  <img alt="Node.js" src="https://img.shields.io/badge/Node.js_22-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" />
-  <img alt="Express" src="https://img.shields.io/badge/Express_5-000000?style=for-the-badge&logo=express&logoColor=white" />
-  <img alt="Zod" src="https://img.shields.io/badge/Zod_4-3e67b1?style=for-the-badge&logo=zod&logoColor=white" />
-  <img alt="Google Gemini" src="https://img.shields.io/badge/Google_Gemini-8e75b2?style=for-the-badge&logo=googlegemini&logoColor=white" />
-  <img alt="Groq" src="https://img.shields.io/badge/Groq_gpt--oss-f55036?style=for-the-badge" />
-  <img alt="Firebase" src="https://img.shields.io/badge/Firebase_Auth_+_Firestore-dd2c00?style=for-the-badge&logo=firebase&logoColor=white" />
-  <img alt="Vitest" src="https://img.shields.io/badge/Vitest-6e9f18?style=for-the-badge&logo=vitest&logoColor=white" />
-  <img alt="ESLint" src="https://img.shields.io/badge/ESLint-4b32c3?style=for-the-badge&logo=eslint&logoColor=white" />
-  <img alt="Prettier" src="https://img.shields.io/badge/Prettier-1a2b34?style=for-the-badge&logo=prettier&logoColor=f7b93e" />
-  <img alt="GitHub Actions" src="https://img.shields.io/badge/GitHub_Actions-2088ff?style=for-the-badge&logo=githubactions&logoColor=white" />
-  <img alt="Vercel" src="https://img.shields.io/badge/Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white" />
-  <img alt="n8n" src="https://img.shields.io/badge/n8n_(optional)-ea4b71?style=for-the-badge&logo=n8n&logoColor=white" />
-</p>
-
-Server runtime dependencies: `express`, `@google/genai`, `zod`, `helmet`, `cors`, `express-rate-limit`. Groq is called with plain `fetch`, so it adds no SDK.
-
-## API
-
-| Method & path | Purpose | Limits |
-| --- | --- | --- |
-| `GET /health` (also `/api/health`) | Liveness for uptime checks | global 300 / 15 min |
-| `GET /api/config` | `{ emailEnabled, chatEnabled, model, exampleInput }` | global |
-| `POST /api/intake` | Concierge turn: `{ messages, brief }` → `{ reply, brief, missing, ready, suggestions, changed }` | 40 / 10 min, 24 KB |
-| `POST /api/plan` | Validated brief → **Server-Sent Events** stream of the agent run | 12 / 10 min, 8 KB |
-| `GET /api/plan/example` | Replays the recorded real run (0 AI calls) | 60 / 10 min |
-| `POST /api/email-plan` | Optional: forwards the plan to n8n (Gmail + Calendar) | 5 / 15 min |
-
-## Run locally
-
-You need Node ≥ 20.19 (22 LTS recommended) and a Gemini API key from Google AI Studio. A Groq key is optional.
+## Run Locally
 
 ```bash
 git clone https://github.com/tharunkumardeveloper/amberox.git && cd amberox
-
-# API (terminal 1)
-cd server
-cp .env.example .env          # set GEMINI_API_KEY (and optionally GROQ_API_KEY)
-npm install
-npm run dev                   # → http://localhost:8080 (GET /health)
-
-# Web app (terminal 2)
-cd client
-cp .env.example .env          # VITE_API_URL=http://localhost:8080
-npm install
-npm run dev                   # → http://localhost:5173
-
-# Quality gates (what CI runs)
-cd server && npm run lint && npm test && npm run build
-cd client && npm run lint && npm test && npm run build
+cd server && cp .env.example .env && npm install && npm run dev   # set GEMINI_API_KEY → :8080
+cd client && cp .env.example .env && npm install && npm run dev   # → http://localhost:5173
 ```
-
-## Environment variables
-
-| Variable | Where | Required | Purpose |
-| --- | --- | --- | --- |
-| `GEMINI_API_KEY` | server | ✅ | Gemini API key (server-side only) |
-| `FRONTEND_URL` | server | – | Extra allowed CORS origin(s) for local dev; production is same-origin so CORS is not needed |
-| `GROQ_API_KEY` | server | – | Enables the fast Groq concierge and the last-resort fallback (without it, chat uses Gemini) |
-| `GROQ_MODELS` | server | – | Default `openai/gpt-oss-120b,openai/gpt-oss-20b` (first = concierge) |
-| `GEMINI_MODEL` / `GEMINI_WORKER_MODEL` | server | – | Defaults `gemini-3.5-flash` / `gemini-3.5-flash-lite` |
-| `GEMINI_FALLBACK_MODELS` | server | – | Chain tried on 429 (default `gemini-3.5-flash-lite,gemini-3.5-flash,gemini-3.1-flash-lite`) |
-| `N8N_WEBHOOK_URL`, `N8N_SECRET` | server | – | Optional "Email me this plan" (hidden in the UI when not set) |
-| `PORT` | server | – | Local dev only (default 8080) |
-| `VITE_API_URL` | client | – | Only for local dev (`http://localhost:8080`); in production the API is same-origin |
-| `VITE_FIREBASE_*` (API key, auth domain, project id, storage bucket, sender id, app id) | client | – | Firebase web config; leave empty to disable saving |
-
-Templates: `server/.env.example`, `client/.env.example`.
 
 ## Deployment
 
-Live at **https://amberox.vercel.app**. Everything runs in **one Vercel project**: Vite builds the
-SPA into `client/dist`, and `api/index.js` exposes the same Express app (`server/src/vercel.ts`)
-as a Node.js **Vercel Function** behind `/api/*` and `/health`. SSE streams work natively on the Node runtime, and
-`maxDuration` is 300 s (a full run takes ~10–30 s). Because the API shares the site's origin, no CORS is
-needed and there is no cold-start sleep to work around.
+- **Vercel (live):** `vercel.json` builds the SPA and exposes the Express app through [`api/index.js`](api/index.js) as a Node.js function (`maxDuration` 300 s, SSE streaming). Set `GEMINI_API_KEY` (and optionally `GROQ_API_KEY`), then run `npx vercel deploy --prod`.
+- **Google Cloud Run (config included):** `gcloud builds submit --config cloudbuild.yaml` builds the [`Dockerfile`](Dockerfile) and deploys to asia-south1, with keys from Secret Manager.
 
-1. **Vercel**: import the repo (Root Directory = repo root, so `vercel.json` is used) or run
-   `npx vercel deploy --prod`. Set `GEMINI_API_KEY`, optionally `GROQ_API_KEY`, and the
-   `VITE_FIREBASE_*` values. `.vercelignore` keeps local `.env` files out of CLI uploads.
-2. **Firebase**: enable Google sign-in, add `amberox.vercel.app` to Authorized domains, and publish
-   `firestore.rules` (`firebase deploy --only firestore:rules`).
-3. **n8n (optional)**: import `n8n/send-plan.json`, add the header-auth secret and Google
-   credentials, activate it, and set `N8N_WEBHOOK_URL` / `N8N_SECRET` in Vercel. The email button stays hidden until both are set.
-
-Step-by-step instructions: [implementation.md §10](implementation.md#10-deploy-on-vercel).
+Step-by-step: [implementation.md §10](implementation.md#10-deploy-on-vercel).
 
 ---
 

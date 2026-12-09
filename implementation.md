@@ -35,8 +35,8 @@
 | **Graph = pure function of the event log.** | `buildGraph(events, upTo)` on the client means the graph grows live and can be **replayed** step by step with a scrubber, with no extra server state. |
 | **Per-role models + fallback chain.** | Flash for reasoning (Mastermind, Devil's Advocate), Flash-Lite for item filling (Workhorse). Each model has its own free-tier quota (5 req/min), so this is faster and survives 429s. |
 | **Schema twice.** | JSON Schema in the Gemini request (`responseJsonSchema`), zod validation after; one retry with the exact error; then a friendly message. |
-| **No database for the graph.** | The graph lives in memory during a run and is stored inside the Firestore plan document when the user saves. |
-| **App works fully without sign-in.** | Firebase is lazy-loaded only when the user clicks Sign in / Save / My plans. |
+| **No database for the graph.** | The graph lives in memory during a run and is stored inside the saved plan (localStorage) when the user saves. |
+| **No sign-in at all.** | Saved plans live on the device (localStorage). Firebase was dropped because its setup required billing; this also means no personal data is stored server-side. |
 | **Chat-first intake, but the model only proposes.** | People describe events in sentences ("next Friday, 200 people, 50k"). A Groq concierge (~1 s per reply) extracts fields; the server re-validates every field with the same zod schema as the form (`sanitizeBrief`), so the chat can never put an invalid or injected value into the brief. The brief card stays editable. |
 | **Groq as the last link of the model chain.** | Gemini Flash → Flash-Lite → 3.1 Flash-Lite → Groq gpt-oss-120b → gpt-oss-20b. Every switch is announced on the timeline; if all are rate-limited the trio waits once (the provider's own retry delay) and says so. |
 | **Recorded real run for demos.** | "Watch a recorded run" replays an unedited live run (`server/src/fixtures/example-run.json`) with its original pacing. Judges always see the full loop, at 0 AI quota. |
@@ -54,7 +54,7 @@
 | AI | Gemini (`@google/genai`), `gemini-3.5-flash` + `gemini-3.5-flash-lite` | Google service required by the brief; `gemini-2.5-flash` is closed to new keys, so the current Flash is used (configurable). |
 | Chat + fallback | Groq `openai/gpt-oss-120b` / `20b` (OpenAI-compatible API via `fetch`, `json_schema` output) | ~1 s replies make the concierge feel like a chat; separate quota backs up Gemini. No SDK needed. |
 | Validation | zod 4 | One schema for runtime validation, TypeScript types and the JSON Schema sent to Gemini. |
-| Auth + storage | Firebase Authentication (Google) + Cloud Firestore | Free, no backend code for saving, security enforced by rules. |
+| Saved plans | Browser localStorage | Free, instant, private to the device, no account needed. |
 | Security | helmet, cors, express-rate-limit | Standard, minimal hardening. |
 | Testing | Vitest + supertest | Fast, TypeScript-native. |
 | Optional | n8n (Gmail + Google Calendar) | "Email me this plan" without putting agent logic in n8n. |
@@ -73,7 +73,7 @@ amberox/
 │  │  │                          # ScheduleTab, BudgetTab, ChecklistTab, AuditTrail, RisksPanel…
 │  │  ├─ hooks/                  # usePlanRun (SSE run state), useConcierge (chat), useReplay,
 │  │  │                          # useMediaQuery, useCountUp, useAuth, usePrefersReducedMotion
-│  │  ├─ lib/                    # api, sse parser, graph builder, brief, ics, planText, firebase, plans
+│  │  ├─ lib/                    # api, sse parser, graph builder, brief, ics, planText, plans
 │  │  └─ types.ts                # mirror of the server contract
 │  └─ vercel.json                # SPA rewrite + security headers
 ├─ api/index.js                 # Vercel Function: re-exports the compiled Express app
@@ -91,7 +91,7 @@ amberox/
 │  └─ tests/                     # 15 Vitest tests
 ├─ n8n/send-plan.json            # optional workflow export
 ├─ vercel.json · .vercelignore · package.json (root build)
-├─ firestore.rules · firebase.json
+├─ Dockerfile · cloudbuild.yaml · .dockerignore   # Google Cloud Run (one container: client + API)
 └─ README.md · implementation.md · PROMPTS.md · SECURITY.md
 ```
 
@@ -118,9 +118,8 @@ amberox/
    Audit trail (caught → fixed, by validator or AI review). "Verified ✓" only when all 5
    deterministic checks pass. Actions: copy, print / save PDF (print stylesheet), download
    `.ics`, save, email (if configured).
-5. **Save plans** (`client/src/lib/firebase.ts`, `client/src/lib/plans.ts`, `firestore.rules`):
-   Google sign-in, plans stored at `users/{uid}/plans/{planId}`, "My plans" dialog to reopen or
-   delete. Optional: the app is fully usable signed out.
+5. **Save plans** (`client/src/lib/plans.ts`): "My plans" on this device (localStorage, newest
+   first, capped at 20), a native `<dialog>` to reopen or delete. No account needed.
 6. **Optional email** (`server/src/routes/email.ts`, `n8n/send-plan.json`): the server forwards a
    zod-stripped plan to an n8n webhook with a secret header; n8n sends it via Gmail and adds the
    event to Google Calendar. Returns a friendly 503/502 if n8n is missing or down.
@@ -183,7 +182,7 @@ injection (delimiters stripped, data block, DATA rule, schema, code validators) 
 (assumption stated) · event in 1–2 days (no task due in the past) · invalid model JSON (retry
 once, friendly error) · Gemini 429 (fallback model, visible wait) · client disconnect (run
 aborted, no wasted calls) · identical request (15-minute cache replay) · n8n down (graceful
-error) · Firebase not configured (save UI disabled, app still works) · all Gemini models
+error) · localStorage full or corrupted (ignored, app still works) · all Gemini models
 rate-limited (Groq fallback, then one visible wait; quota errors offer the recorded run) · budget
 still over after 2 rounds (code safety net) · chat sets a past date or 99,999 guests (field
 dropped, user told) · chat injection (refused, brief unchanged). Details and results:
@@ -204,7 +203,7 @@ npm run lint
 
 # 2. Web app (new terminal)
 cd client
-cp .env.example .env        # VITE_API_URL=http://localhost:8080 (+ optional VITE_FIREBASE_*)
+cp .env.example .env        # VITE_API_URL=http://localhost:8080
 npm install
 npm run dev                 # http://localhost:5173
 ```
@@ -227,8 +226,8 @@ Steps:
 
 1. `npx vercel login`, then `npx vercel link --project amberox` (or import the repo in the
    dashboard with Root Directory = repo root).
-2. Environment (Production): `GEMINI_API_KEY`, `GROQ_API_KEY` (recommended), `VITE_FIREBASE_*`
-   (six values), optional `N8N_WEBHOOK_URL`, `N8N_SECRET`.
+2. Environment (Production): `GEMINI_API_KEY`, `GROQ_API_KEY` (recommended), optional
+   `N8N_WEBHOOK_URL`, `N8N_SECRET`.
 3. `npx vercel deploy --prod`, then open `/health` → `{"status":"ok"}` and `/api/config`.
 4. Optional: connect the GitHub repo in Vercel so every push to `main` deploys.
 5. Recommended: in Google Cloud console restrict the Gemini key to the Generative Language API.
@@ -236,13 +235,15 @@ Steps:
 Note: rate limits and the replay cache are in-memory, so they apply per function instance. That is
 fine for a demo; a shared store (e.g. Redis) would make them global.
 
-**Firebase**
+**Google Cloud Run (config included, not the live deploy)**
 
-1. Firebase console → add project (or reuse the Google Cloud project) → Build →
-   Authentication → Sign-in method → enable **Google**.
-2. Authentication → Settings → Authorized domains → add your Vercel domain.
-3. Build → Firestore Database → Create (production mode) → Rules → paste `firestore.rules` →
-   Publish (or `firebase deploy --only firestore:rules`).
+The `Dockerfile` builds both apps and runs one container where Express serves the API and, via
+`STATIC_DIR`, the built client with an SPA fallback (tested in `server/tests/api.test.ts`).
+
+1. One-time: `gcloud artifacts repositories create amberox --repository-format=docker --location=asia-south1`
+   and store `GEMINI_API_KEY` / `GROQ_API_KEY` in Secret Manager.
+2. `gcloud builds submit --config cloudbuild.yaml` builds, pushes and deploys the service
+   (port 8080, 300 s timeout, secrets mounted with `--set-secrets`).
 
 **n8n (optional)**: import `n8n/send-plan.json`, create a *Header Auth* credential named
 `X-Amberox-Secret` with your secret, connect Gmail and Google Calendar OAuth credentials,
@@ -263,5 +264,5 @@ activate, and set `N8N_WEBHOOK_URL` (production webhook URL) and `N8N_SECRET` in
 - Multi-day events and vendor quotes from real marketplaces.
 - Let the user edit a section and ask Devil's Advocate to re-check only that part.
 - Share links for saved plans (read-only), team checklists with assignees.
-- Streaming partial items token-by-token; persistent cache (e.g. Firestore) across instances.
+- Streaming partial items token-by-token; persistent cache (e.g. Redis) across instances.
 - Localised output (Hindi, Tamil…) in addition to understanding non-English input.

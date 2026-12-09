@@ -17,7 +17,7 @@ Amberox is a public web app that sends user text to an AI model, so the two main
 | HTTP hardening | `helmet` security headers, `x-powered-by` removed, JSON body limit of 8 KB (64 KB for email), JSON errors that never include stack traces. | `server/src/app.ts` |
 | CORS | Only origins listed in `FRONTEND_URL` (comma-separated) are allowed; methods `GET`/`POST`; header `Content-Type` only. | `server/src/app.ts`, `server/src/config.ts` |
 | Secrets | `GEMINI_API_KEY`, `GROQ_API_KEY`, `N8N_SECRET` live only in server environment variables, validated at startup. The browser never sees them. `.env*` files are git-ignored; only `.env.example` files (empty values) are committed. | `server/src/config.ts`, `.gitignore` |
-| Firebase | The Firebase web config (`VITE_FIREBASE_*`) is public by design; access is enforced by **Firestore security rules**: a signed-in user can read, create and delete only `users/{their uid}/plans/*`, documents are schema-checked, updates are denied, everything else is denied. | `firestore.rules` |
+| Saved plans | No accounts and no server-side storage of personal data: "My plans" lives in the browser's localStorage (capped at 20, corrupted entries ignored). Nothing a user saves leaves their device. | `client/src/lib/plans.ts` |
 | Optional n8n email | The server forwards only a whitelisted subset of the plan (zod-stripped) to the webhook with a shared-secret header (`X-Amberox-Secret`), 15 s timeout, and a graceful 503/502 if n8n is missing or down. | `server/src/routes/email.ts` |
 | Client | No secrets in the bundle, no `dangerouslySetInnerHTML`, all model text rendered as plain text by React. Vercel adds `X-Content-Type-Options`, `Referrer-Policy` and `X-Frame-Options` headers. | `vercel.json` |
 | Supply chain | Few dependencies; lockfiles committed; CI runs lint and tests on every push. | `.github/workflows/ci.yml` |
@@ -32,12 +32,11 @@ Amberox is a public web app that sends user text to an AI model, so the two main
 
 Please open a private security advisory on the GitHub repository (Security → Report a
 vulnerability) rather than a public issue. If a key is ever exposed, rotate it immediately in
-Google AI Studio / Groq console / Firebase console and redeploy.
+Google AI Studio / Groq console and redeploy.
 
 ## Production hardening (manual, outside the repo)
 
 - Restrict the Gemini key in Google Cloud console to the Generative Language API only.
-- Firebase Authentication → Authorized domains: add only the Vercel domain.
-- Publish `firestore.rules` (`firebase deploy --only firestore:rules`) before enabling saving.
+- Cloud Run (optional): keys come from Secret Manager via `--set-secrets` in `cloudbuild.yaml`, never baked into the image; the container runs as the non-root `node` user.
 - The API is served from the same origin as the web app (Vercel Function), so browsers on other sites get no CORS headers and cannot call it from their pages.
 - Rate limits are in-memory per function instance (fine for a demo; use a shared store such as Redis for strict global limits).
