@@ -9,11 +9,10 @@ import type {
   StreamEvent,
 } from '../types';
 
-/** Base URL of the Amberox API (Render in production). */
-export const API_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:8080').replace(
-  /\/+$/,
-  '',
-);
+/** Base URL of the Amberox API: same origin in production (Vercel /api), localhost:8080 in dev. */
+export const API_URL = (
+  import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? '' : 'http://localhost:8080')
+).replace(/\/+$/, '');
 
 /** An API error with optional per-field validation messages. */
 export class ApiError extends Error {

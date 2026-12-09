@@ -1,0 +1,17 @@
+# Never upload local secrets or scratch files with `vercel deploy`.
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+**/node_modules
+**/dist
+**/coverage
+server/.scratch
+.claude
+*.txt
+!client/public/robots.txt
+*.mp4
+Amberox Geometric Amber Gem Logo (1).png
+Polished Amber Crystal Emblem.png

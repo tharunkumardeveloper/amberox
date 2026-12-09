@@ -25,7 +25,7 @@ export interface AppDeps {
  */
 export function createApp({ config, llm, today = todayIso, replayDelayMs, fetchImpl }: AppDeps) {
   const app = express();
-  app.set('trust proxy', 1); // Render terminates TLS in front of us.
+  app.set('trust proxy', 1); // Vercel's proxy terminates TLS in front of us.
   app.use(helmet());
   app.use(
     cors({
@@ -46,9 +46,10 @@ export function createApp({ config, llm, today = todayIso, replayDelayMs, fetchI
     }),
   );
 
-  app.get('/health', (_req, res) => {
+  const health: express.RequestHandler = (_req, res) => {
     res.json({ status: 'ok', uptime: Math.round(process.uptime()) });
-  });
+  };
+  app.get(['/health', '/api/health'], health);
 
   const emailEnabled = Boolean(config.n8nWebhookUrl && config.n8nSecret);
   app.get('/api/config', (_req, res) => {

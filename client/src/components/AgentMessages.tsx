@@ -92,6 +92,14 @@ function groupEvents(events: StreamEvent[]): Group[] {
 
 export function AgentAvatar({ agent, size = 'h-8 w-8' }: { agent: AgentName; size?: string }) {
   const style = AGENT_STYLE[agent];
+  if (agent !== 'system') {
+    // The trio's emblems are the avatars themselves (distinct shapes, not just colours).
+    return (
+      <span className={`grid ${size} shrink-0 place-items-center`} aria-hidden="true">
+        <AgentIcon agent={agent} className="h-full w-full drop-shadow" />
+      </span>
+    );
+  }
   return (
     <span
       className={`grid ${size} shrink-0 place-items-center rounded-full border ${style.border} ${style.bg} ${style.text}`}

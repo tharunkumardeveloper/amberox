@@ -131,7 +131,7 @@ const TaskNode = memo(function TaskNode({ data }: NodeProps<FlowNode>) {
       ))}
       <div className="flex min-w-0 items-center gap-1.5">
         <span className={`shrink-0 ${KIND_ACCENT[data.kind]}`}>
-          <AgentIcon agent={KIND_AGENT[data.kind]} className="h-3.5 w-3.5" />
+          <AgentIcon agent={KIND_AGENT[data.kind]} className="h-4 w-4" />
         </span>
         <p className="truncate text-[12px] leading-tight font-semibold" title={data.title}>
           {data.title}

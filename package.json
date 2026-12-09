@@ -1,0 +1,12 @@
+{
+  "name": "amberox",
+  "private": true,
+  "type": "module",
+  "description": "Amberox on Vercel: React client (client/) + Express API as a Vercel Function (api/ → server/).",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "build": "npm run build --prefix server && npm run build --prefix client"
+  }
+}

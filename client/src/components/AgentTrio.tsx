@@ -33,9 +33,9 @@ export function AgentTrio({ events, running }: { events: StreamEvent[]; running:
             className={`flex min-w-0 items-center gap-2.5 rounded-xl border bg-stone-900/70 p-2 transition-colors sm:p-2.5 ${status === 'working' ? style.border : 'border-stone-800'}`}
           >
             <span
-              className={`relative grid h-9 w-9 shrink-0 place-items-center rounded-full border ${style.border} ${style.bg} ${style.text} ${status === 'working' ? 'motion-safe:animate-pulse-ring' : ''}`}
+              className={`relative grid h-10 w-10 shrink-0 place-items-center rounded-full ${style.text} ${status === 'working' ? 'motion-safe:animate-pulse-ring' : status === 'idle' ? 'opacity-60 grayscale-[35%]' : ''}`}
             >
-              <AgentIcon agent={agent} className="h-4 w-4" />
+              <AgentIcon agent={agent} className="h-10 w-10 drop-shadow" />
             </span>
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs font-semibold sm:text-sm">{AGENT_LABEL[agent]}</p>

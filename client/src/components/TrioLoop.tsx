@@ -37,10 +37,10 @@ export function TrioLoop() {
             ) : null,
             <li key={step.agent} className="flex min-w-0 flex-col items-center text-center">
               <span
-                className={`orb-glow grid h-10 w-10 place-items-center rounded-full border ${style.border} ${style.bg} ${style.text}`}
+                className={`orb-glow grid h-12 w-12 place-items-center rounded-full ${style.text}`}
                 style={{ animationDelay: `${index * 0.8}s` }}
               >
-                <AgentIcon agent={step.agent} className="h-5 w-5" />
+                <AgentIcon agent={step.agent} className="h-12 w-12 drop-shadow" />
               </span>
               <p className="mt-1.5 text-xs font-semibold text-stone-100 sm:text-sm">
                 {AGENT_LABEL[step.agent]}
