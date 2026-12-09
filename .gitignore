@@ -1,0 +1,43 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+coverage/
+.vite/
+*.tsbuildinfo
+
+# Environment and secrets (never commit)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+serviceAccount*.json
+prompt wars.txt
+*.txt
+!requirements.txt
+
+# Large media (keep repo < 10 MB)
+*.mp4
+*.mov
+*.webm
+*.avi
+*.zip
+/Amberox Geometric Amber Gem Logo*.png
+/Polished Amber Crystal Emblem.png
+
+# Deploy tool state
+.vercel/
+.render/
+
+# Logs / OS / editor
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.claude/
