@@ -11,6 +11,9 @@ RUN npm run build --prefix server && npm run build --prefix client \
  && npm prune --omit=dev --prefix server
 
 FROM node:22-slim
+LABEL org.opencontainers.image.source="https://github.com/tharunkumardeveloper/amberox" \
+      org.opencontainers.image.description="Amberox: three AI agents plan, check in code and fix your event schedule, budget and checklist." \
+      org.opencontainers.image.licenses="MIT"
 ENV NODE_ENV=production PORT=8080 STATIC_DIR=/app/client/dist
 WORKDIR /app
 COPY --from=build /app/server/package.json server/

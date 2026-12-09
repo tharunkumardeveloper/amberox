@@ -131,11 +131,33 @@ Flash-Lite drafts and Flash only thinks. Independent steps run in parallel, the 
 
 ## Run Locally
 
+**One command (Docker, from GitHub Packages):**
+
 ```bash
-git clone https://github.com/tharunkumardeveloper/amberox.git && cd amberox
-cd server && cp .env.example .env && npm install && npm run dev   # set GEMINI_API_KEY → :8080
-cd client && cp .env.example .env && npm install && npm run dev   # → http://localhost:5173
+docker run -p 8080:8080 -e GEMINI_API_KEY=<your key> -e GROQ_API_KEY=<optional> -e FRONTEND_URL=http://localhost:8080 ghcr.io/tharunkumardeveloper/amberox:latest
 ```
+
+Open http://localhost:8080. **From source** (Node 22):
+
+```bash
+git clone https://github.com/tharunkumardeveloper/amberox && cd amberox
+cp .env.example server/.env          # add GEMINI_API_KEY (GROQ_API_KEY optional)
+npm ci --prefix server && npm ci --prefix client
+npm run dev --prefix server          # API on :8080
+npm run dev --prefix client          # UI on :5173
+```
+
+## Code Quality & Testing (verified results)
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Server tests + coverage | `npm run coverage --prefix server` | 37 passed · 86% statements, 88% lines, 90% functions (CI fails below 85%) |
+| Client tests incl. axe-core WCAG 2.1 AA | `npm test --prefix client` | 37 passed |
+| End-to-end on the live site | `npm run test:e2e` | 6 passed, 0 AI calls |
+| Lint: complexity ≤ 12, ≤ 80 lines/function, depth ≤ 3, ≤ 4 params | `npm run lint` | 0 errors, 0 warnings (server + client) |
+| Strict TypeScript | `npm run typecheck --prefix server` | 0 errors |
+| Live run on 20 varied events | [tests/README.md](tests/README.md) | 20 / 20 Verified, readiness 91–100 |
+| Single AI vs trio | [docs/benchmark.md](docs/benchmark.md) | 1 / 6 vs 6 / 6 Verified |
 
 ## Deployment
 
