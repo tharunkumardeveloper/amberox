@@ -6,7 +6,8 @@ import { AgentOutputError } from '../lib/agentJson.js';
 import { cacheKey, TtlCache } from '../lib/cache.js';
 import { inr } from '../lib/format.js';
 import { LlmError, type LlmClient } from '../lib/llm.js';
-import { openSse } from '../lib/sse.js';
+import { EXAMPLE_EVENTS, replayDelays } from '../lib/recordedRun.js';
+import { openSse, type SseChannel } from '../lib/sse.js';
 import { makeEventInputSchema } from '../schemas/input.js';
 import type { NewEvent, StreamEvent } from '../types.js';
 
@@ -35,6 +36,32 @@ export function friendlyError(error: unknown): string {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Streams stored events with the given per-event delays, stopping if the client leaves. */
+async function replay(
+  channel: SseChannel,
+  events: StreamEvent[],
+  delays: number[],
+  signal: AbortSignal,
+  patchStart: (event: StreamEvent) => StreamEvent,
+) {
+  for (const [i, event] of events.entries()) {
+    if (signal.aborted) break;
+    await sleep(delays[i]);
+    channel.send(event.type === 'run_started' ? patchStart(event) : event);
+  }
+  channel.close();
+}
+
+/** Opens an SSE channel plus an AbortController that fires when the client disconnects. */
+function openStream(res: Parameters<typeof openSse>[0]) {
+  const channel = openSse(res);
+  const controller = new AbortController();
+  res.on('close', () => {
+    if (!res.writableFinished) controller.abort();
+  });
+  return { channel, controller };
+}
+
 /**
  * POST /api/plan — validates the event input with zod, then streams the agent
  * trio's work as Server-Sent Events. Identical requests within 15 minutes are
@@ -53,6 +80,25 @@ export function createPlanRouter({ llm, today, replayDelayMs = 120 }: PlanRouteD
     message: { error: 'Too many plans requested. Please wait a few minutes and try again.' },
   });
 
+  const exampleLimiter = rateLimit({
+    windowMs: 10 * 60_000,
+    limit: 60,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: { error: 'Too many replays requested. Please wait a few minutes.' },
+  });
+
+  /** GET /api/plan/example — replays a real recorded run: instant, zero AI quota. */
+  router.get('/plan/example', exampleLimiter, async (_req, res) => {
+    const { channel, controller } = openStream(res);
+    await replay(channel, EXAMPLE_EVENTS, replayDelays(EXAMPLE_EVENTS), controller.signal, (e) => ({
+      ...e,
+      cached: true,
+      recorded: true,
+      message: `${e.message} (recorded real run: 0 AI calls)`,
+    }));
+  });
+
   router.post('/plan', limiter, async (req, res) => {
     const parsed = inputSchema.safeParse(req.body ?? {});
     if (!parsed.success) {
@@ -65,24 +111,16 @@ export function createPlanRouter({ llm, today, replayDelayMs = 120 }: PlanRouteD
     const input = parsed.data;
     const day = today();
     const key = cacheKey({ input, day, model: llm.model });
-    const channel = openSse(res);
-    const controller = new AbortController();
-    res.on('close', () => {
-      if (!res.writableFinished) controller.abort();
-    });
+    const { channel, controller } = openStream(res);
 
     const cached = cache.get(key);
     if (cached) {
-      for (const event of cached) {
-        if (controller.signal.aborted) break;
-        channel.send(
-          event.type === 'run_started'
-            ? { ...event, cached: true, message: `${event.message} (instant replay from cache)` }
-            : event,
-        );
-        await sleep(replayDelayMs);
-      }
-      channel.close();
+      const delays = cached.map(() => replayDelayMs);
+      await replay(channel, cached, delays, controller.signal, (e) => ({
+        ...e,
+        cached: true,
+        message: `${e.message} (instant replay from cache)`,
+      }));
       return;
     }
 
@@ -111,6 +149,7 @@ export function createPlanRouter({ llm, today, replayDelayMs = 120 }: PlanRouteD
           type: 'run_failed',
           agent: 'system',
           error: friendlyError(error),
+          rateLimited: error instanceof LlmError && error.rateLimited,
           message: 'The agents hit a snag.',
         });
       }

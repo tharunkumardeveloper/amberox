@@ -1,5 +1,6 @@
 import type { EventInput } from '../schemas/input.js';
 import type { Section, Step } from '../schemas/plan.js';
+import { inr } from '../lib/format.js';
 import type { PlanDraft } from '../types.js';
 import { DATA_RULE, draftBlock, eventDataBlock } from './shared.js';
 
@@ -67,6 +68,18 @@ export function buildRevisionPrompt(
     `Mastermind's constraints:\n${constraints.map((c) => `- ${c}`).join('\n')}`,
     draftBlock(`current ${section}`, current),
     `Devil's Advocate REJECTED the ${section} for these reasons:\n${feedback.map((f) => `- ${f}`).join('\n')}`,
+    section === 'budget' ? budgetArithmetic(current as PlanDraft['budget'], input.budget) : '',
     `Fix every reason above while keeping everything else that was fine. Return the COMPLETE corrected ${section} as JSON {"items": [...], "changes": string}.`,
-  ].join('\n\n');
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+/** Code-computed totals so the model does not have to redo the arithmetic from scratch. */
+function budgetArithmetic(items: PlanDraft['budget'], limit: number): string {
+  const total = items.reduce((sum, i) => sum + i.amount, 0);
+  const cut = total - limit;
+  return `ARITHMETIC (computed by code): current total ${inr(total)}; hard limit ${inr(limit)}${
+    cut > 0 ? `; you must remove at least ${inr(cut)}` : ''
+  }. Add up your amounts before answering: the new total MUST be ≤ ${inr(limit)}.`;
 }

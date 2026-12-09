@@ -46,18 +46,29 @@ describe('agent JSON parsing', () => {
     expect(broken.calls).toHaveLength(2);
   });
 
-  it('falls back to the next Gemini model on a 429 and waits once when all are rate-limited', async () => {
-    const models = { reasoning: 'flash', fast: 'lite', fallbacks: ['lite', 'flash'] };
+  it('falls back across Gemini models to Groq on 429s and waits once when all are rate-limited', async () => {
+    const models = {
+      reasoning: 'flash',
+      fast: 'lite',
+      chat: 'groq:gpt-oss',
+      fallbacks: ['lite', 'flash', 'groq:gpt-oss'],
+    };
     const tried: string[] = [];
+    const switched: string[] = [];
     const client = withModelFallback(async (model) => {
       tried.push(model);
-      if (model === 'flash') throw new Error('429 RESOURCE_EXHAUSTED');
+      if (!model.startsWith('groq:')) throw new Error('429 RESOURCE_EXHAUSTED');
       return '{"ok":true}';
     }, models);
-    expect(await client.generateJson({ system: '', prompt: '', jsonSchema: {} })).toBe(
-      '{"ok":true}',
-    );
-    expect(tried).toEqual(['flash', 'lite']);
+    const answer = await client.generateJson({
+      system: '',
+      prompt: '',
+      jsonSchema: {},
+      notify: (m) => switched.push(m),
+    });
+    expect(answer).toBe('{"ok":true}');
+    expect(tried).toEqual(['flash', 'lite', 'groq:gpt-oss']);
+    expect(switched[0]).toContain('switching to Groq gpt-oss');
 
     const waits: number[] = [];
     const notices: string[] = [];
@@ -78,7 +89,7 @@ describe('agent JSON parsing', () => {
     });
     await expect(failure).rejects.toMatchObject({ rateLimited: true });
     expect(waits).toEqual([3700]);
-    expect(notices[0]).toContain('waiting 4s');
+    expect(notices).toContainEqual(expect.stringContaining('waiting 4s'));
   });
 });
 
@@ -112,7 +123,7 @@ describe('agent trio revision loop', () => {
     });
   });
 
-  it(`stops after ${MAX_REVISION_ROUNDS} revision rounds and does not mark an unfixed plan verified`, async () => {
+  it(`stops after ${MAX_REVISION_ROUNDS} revision rounds, then a code safety net fits the budget`, async () => {
     const llm = fakeLlm((req) => {
       if (isAgent(req, 'Mastermind')) return mastermindAnswer;
       if (isAgent(req, "Devil's Advocate")) return approve;
@@ -136,7 +147,14 @@ describe('agent trio revision loop', () => {
       MAX_REVISION_ROUNDS + 1,
     );
     expect(result.rounds).toBe(MAX_REVISION_ROUNDS);
-    expect(result.verified).toBe(false);
-    expect(result.audit.find((a) => a.code === 'budget.over_total')?.status).toBe('unresolved');
+    expect(result.budget.reduce((sum, b) => sum + b.amount, 0)).toBeLessThanOrEqual(
+      baseInput.budget,
+    );
+    const overspend = result.audit.find((a) => a.code === 'budget.over_total');
+    expect(overspend).toMatchObject({
+      status: 'fixed',
+      fix: expect.stringContaining('Safety net'),
+    });
+    expect(events.some((e) => e.message.startsWith('Safety net'))).toBe(true);
   });
 });

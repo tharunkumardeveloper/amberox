@@ -17,12 +17,13 @@ export interface GraphNode {
   y: number;
 }
 
-export type EdgeKind = 'flow' | 'sendback';
+export type EdgeKind = 'flow' | 'sendback' | 'pending';
 
 export interface GraphEdge {
   id: string;
   source: string;
   target: string;
+  /** flow = dependency, sendback = review sent work back, pending = waiting on the final plan. */
   kind: EdgeKind;
   /** True while the target node is still being worked on. */
   active: boolean;
@@ -40,54 +41,82 @@ type NewEvent = StreamEvent extends infer E
     : never
   : never;
 
-export const COLUMN_WIDTH = 250;
-export const ROW_HEIGHT = 110;
+/** Rendered node size (px); the layout grid is derived from it. */
+export const NODE_WIDTH = 190;
+export const NODE_HEIGHT = 70;
+export const COLUMN_WIDTH = NODE_WIDTH + 44;
+export const ROW_HEIGHT = NODE_HEIGHT + 16;
 
-/** Longest dependency chain length for every step (roots have depth 0). */
-function stepDepths(steps: Step[]): Map<string, number> {
+/**
+ * Longest dependency chain length for every step (roots have depth 0), plus
+ * the dependency list with self-references, unknown ids and cycle back-edges
+ * removed, so every kept edge points strictly "forward" in the layout.
+ */
+function stepLayering(steps: Step[]): { depth: Map<string, number>; deps: Map<string, string[]> } {
   const byId = new Map(steps.map((s) => [s.id, s]));
   const depth = new Map<string, number>();
   const visit = (id: string, trail: Set<string>): number => {
     const known = depth.get(id);
     if (known !== undefined) return known;
     const step = byId.get(id);
-    if (!step || trail.has(id)) return 0;
+    if (!step || trail.has(id)) return -1;
     trail.add(id);
-    const deps = step.dependsOn.filter((d) => byId.has(d));
-    const value = deps.length ? Math.max(...deps.map((d) => visit(d, trail))) + 1 : 0;
+    const value = Math.max(
+      0,
+      ...step.dependsOn.filter((d) => d !== id && byId.has(d)).map((d) => visit(d, trail) + 1),
+    );
     trail.delete(id);
     depth.set(id, value);
     return value;
   };
   steps.forEach((s) => visit(s.id, new Set()));
-  return depth;
+  const deps = new Map<string, string[]>();
+  for (const step of steps) {
+    const own = depth.get(step.id) ?? 0;
+    deps.set(
+      step.id,
+      [...new Set(step.dependsOn)].filter(
+        (d) => d !== step.id && byId.has(d) && (depth.get(d) ?? 0) < own,
+      ),
+    );
+  }
+  return { depth, deps };
 }
+
+type DraftNode = Omit<GraphNode, 'x' | 'y'> & { col: number };
 
 /**
  * Rebuilds the task graph as it looked after `events[0..upTo]` (inclusive).
  * Pure and deterministic: the live view, the replay scrubber and saved plans
  * all call this, so "the graph growing over time" is just a slider over upTo.
+ *
+ * Connectivity guarantee (tested for every prefix of a run): every node except
+ * the brief has an incoming edge and every node except the final plan has an
+ * outgoing edge. A "Final plan" node is present from the first event, and the
+ * current frontier always flows into it, so nothing ever dangles mid-run.
  */
 export function buildGraph(events: StreamEvent[], upTo: number = events.length - 1): GraphState {
-  const nodes = new Map<string, Omit<GraphNode, 'x' | 'y'> & { col: number }>();
+  const nodes = new Map<string, DraftNode>();
   const edges: GraphEdge[] = [];
   let maxCol = 1;
   let frontier: string[] = [];
   let frontierIsReview = false;
   let reviewCount = 0;
   let currentReviewId: string | null = null;
+  let final: DraftNode | null = null;
 
-  const addNode = (node: Omit<GraphNode, 'x' | 'y'> & { col: number }) => {
+  const addNode = (node: DraftNode) => {
     nodes.set(node.id, node);
     maxCol = Math.max(maxCol, node.col);
   };
   const addEdge = (source: string, target: string, kind: EdgeKind = 'flow') => {
-    if (nodes.has(source) && nodes.has(target)) {
-      edges.push({ id: `${source}->${target}`, source, target, kind, active: false });
+    const id = `${source}->${target}`;
+    if (nodes.has(source) && nodes.has(target) && !edges.some((e) => e.id === id)) {
+      edges.push({ id, source, target, kind, active: false });
     }
   };
   const update = (id: string, patch: Partial<GraphNode>) => {
-    const node = nodes.get(id);
+    const node = id === 'final' ? final : nodes.get(id);
     if (node) Object.assign(node, patch);
   };
   /** Ensures a review node exists for the review currently in progress. */
@@ -120,7 +149,11 @@ export function buildGraph(events: StreamEvent[], upTo: number = events.length -
           id: 'brief',
           kind: 'brief',
           title: 'Event brief',
-          subtitle: event.cached ? 'Replayed from cache' : 'Your inputs, treated as data',
+          subtitle: event.recorded
+            ? 'Recorded real run'
+            : event.cached
+              ? 'Replayed from cache'
+              : 'Your inputs, treated as data',
           status: 'done',
           bornAt: i,
           col: 0,
@@ -136,6 +169,15 @@ export function buildGraph(events: StreamEvent[], upTo: number = events.length -
         });
         addEdge('brief', 'mastermind');
         frontier = ['mastermind'];
+        final = {
+          id: 'final',
+          kind: 'final',
+          title: 'Final plan',
+          subtitle: 'Waiting for the trio…',
+          status: 'pending',
+          bornAt: i,
+          col: 0,
+        };
         break;
       case 'agent_thinking':
         if (event.agent === 'devils_advocate') openReview(i);
@@ -145,10 +187,10 @@ export function buildGraph(events: StreamEvent[], upTo: number = events.length -
           status: 'done',
           subtitle: `Assigned ${event.steps.length} steps`,
         });
-        const depths = stepDepths(event.steps);
-        const ids = new Set(event.steps.map((s) => s.id));
-        const dependedOn = new Set(event.steps.flatMap((s) => s.dependsOn));
+        const { depth, deps } = stepLayering(event.steps);
+        const base = maxCol + 1;
         for (const step of event.steps) {
+          if (nodes.has(`step-${step.id}`)) continue;
           addNode({
             id: `step-${step.id}`,
             kind: 'step',
@@ -157,16 +199,23 @@ export function buildGraph(events: StreamEvent[], upTo: number = events.length -
             status: 'pending',
             section: step.output,
             bornAt: i,
-            col: 2 + (depths.get(step.id) ?? 0),
+            col: base + (depth.get(step.id) ?? 0),
           });
         }
+        const dependedOn = new Set<string>();
         for (const step of event.steps) {
-          const deps = step.dependsOn.filter((d) => ids.has(d));
-          if (deps.length === 0) addEdge('mastermind', `step-${step.id}`);
-          deps.forEach((d) => addEdge(`step-${d}`, `step-${step.id}`));
+          const mine = deps.get(step.id) ?? [];
+          if (mine.length === 0) frontier.forEach((source) => addEdge(source, `step-${step.id}`));
+          mine.forEach((d) => {
+            dependedOn.add(d);
+            addEdge(`step-${d}`, `step-${step.id}`);
+          });
         }
-        frontier = event.steps.filter((s) => !dependedOn.has(s.id)).map((s) => `step-${s.id}`);
-        frontierIsReview = false;
+        const leaves = event.steps.filter((s) => !dependedOn.has(s.id)).map((s) => `step-${s.id}`);
+        if (leaves.length > 0) {
+          frontier = [...new Set(leaves)];
+          frontierIsReview = false;
+        }
         break;
       }
       case 'step_started':
@@ -196,6 +245,9 @@ export function buildGraph(events: StreamEvent[], upTo: number = events.length -
         const id = `fix-${reviewCount}-${event.section}`;
         if (!nodes.has(id)) {
           const reviewNode = nodes.get(reviewId);
+          // A fix always hangs off the review that requested it; if no review
+          // exists (unexpected order), it continues from the current frontier.
+          const sources = reviewNode ? [reviewId] : frontier;
           addNode({
             id,
             kind: 'fix',
@@ -206,8 +258,8 @@ export function buildGraph(events: StreamEvent[], upTo: number = events.length -
             bornAt: i,
             col: (reviewNode?.col ?? maxCol) + 1,
           });
-          addEdge(reviewId, id, 'sendback');
-          frontier = frontierIsReview ? [id] : [...frontier, id];
+          sources.forEach((source) => addEdge(source, id, reviewNode ? 'sendback' : 'flow'));
+          frontier = reviewNode && !frontierIsReview ? [...frontier, id] : [id];
           frontierIsReview = false;
         }
         break;
@@ -222,9 +274,7 @@ export function buildGraph(events: StreamEvent[], upTo: number = events.length -
       case 'run_failed': {
         const failed = event.type === 'run_failed';
         const verified = event.type === 'run_completed' && event.result.verified;
-        addNode({
-          id: 'final',
-          kind: 'final',
+        update('final', {
           title: failed ? 'Run stopped' : verified ? 'Final plan · Verified ✓' : 'Final plan',
           subtitle: failed
             ? 'The agents hit a snag'
@@ -233,13 +283,19 @@ export function buildGraph(events: StreamEvent[], upTo: number = events.length -
               : 'Needs attention: see audit trail',
           status: verified ? 'done' : 'attention',
           bornAt: i,
-          col: maxCol + 1,
         });
-        frontier.forEach((source) => addEdge(source, 'final'));
         if (event.type === 'run_completed') update('mastermind', { status: 'done' });
         break;
       }
     }
+  }
+
+  // The final plan always sits one column after everything else and collects
+  // the current frontier, so every path through the graph ends somewhere.
+  if (final) {
+    addNode({ ...final, col: maxCol + 1 });
+    const pending = final.status === 'pending';
+    frontier.forEach((source) => addEdge(source, 'final', pending ? 'pending' : 'flow'));
   }
 
   // Layered layout: x by column, rows centred vertically within each column.

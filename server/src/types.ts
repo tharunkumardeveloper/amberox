@@ -77,7 +77,7 @@ interface BaseEvent {
  */
 export type StreamEvent = BaseEvent &
   (
-    | { type: 'run_started'; cached: boolean }
+    | { type: 'run_started'; cached: boolean; recorded?: boolean }
     | { type: 'agent_thinking' }
     | { type: 'graph_created'; steps: Step[]; constraints: string[]; summary: string }
     | { type: 'step_started'; stepId: string }
@@ -93,7 +93,7 @@ export type StreamEvent = BaseEvent &
     | { type: 'revision_started'; round: number; section: Section; feedback: string[] }
     | { type: 'revision_completed'; round: number; section: Section; changes: string }
     | { type: 'run_completed'; result: PlanResult }
-    | { type: 'run_failed'; error: string }
+    | { type: 'run_failed'; error: string; rateLimited?: boolean }
   );
 
 export type StreamEventType = StreamEvent['type'];

@@ -24,8 +24,7 @@ const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 export function cleanText(value: string): string {
   return value
     .replace(CONTROL_CHARS, '')
-    .replace(/<\/?\s*event_data\s*>/gi, '')
-    .replace(/<\/?\s*draft\s*>/gi, '')
+    .replace(/<\/?\s*(?:event_data|draft|conversation|brief)\b[^>]*>/gi, '')
     .replace(/\s+/g, ' ')
     .trim();
 }

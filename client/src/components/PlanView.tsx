@@ -1,13 +1,16 @@
 /*
  * How might we make the final plan ready to use, not just ready to read?
- * → A verified summary up top, the plan in four focused tabs, and one-click
- *   actions: copy, print/PDF, calendar (.ics), save and email.
+ * → A verified summary up top, the plan in focused tabs (with the graph that
+ *   built it), and one-click actions: copy, print/PDF, .ics, save and email.
  */
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { AuditTrail } from './AuditTrail';
 import { BudgetTab } from './BudgetTab';
 import { ChecklistTab } from './ChecklistTab';
 import { ChecksStrip } from './ChecksStrip';
+import { CountUp } from './CountUp';
+import { GraphStage } from './GraphStage';
+import { RecordedBanner } from './LiveStage';
 import { RisksPanel } from './RisksPanel';
 import { ScheduleTab } from './ScheduleTab';
 import { VerifiedBadge } from './VerifiedBadge';
@@ -15,20 +18,26 @@ import { allocatedTotal } from '../lib/budget';
 import { dueLabel, formatDate, formatDuration, formatINR } from '../lib/format';
 import { downloadIcs } from '../lib/ics';
 import { planToText } from '../lib/planText';
-import type { PlanResult } from '../types';
+import type { PlanResult, StreamEvent } from '../types';
 
-type TabId = 'schedule' | 'budget' | 'checklist' | 'audit';
+const ACTION = 'btn-ghost min-h-11 px-3 py-1.5 lg:min-h-9';
+
+type TabId = 'schedule' | 'budget' | 'checklist' | 'audit' | 'graph';
 
 const TABS: { id: TabId; label: string }[] = [
   { id: 'schedule', label: 'Schedule' },
   { id: 'budget', label: 'Budget' },
   { id: 'checklist', label: 'Checklist' },
   { id: 'audit', label: 'Audit trail' },
+  { id: 'graph', label: 'Graph' },
 ];
 
 interface PlanViewProps {
   plan: PlanResult;
+  events: StreamEvent[];
   cached: boolean;
+  recorded: boolean;
+  onRunLive: () => void;
   canSave: boolean;
   emailEnabled: boolean;
   onSave: () => Promise<string>;
@@ -39,7 +48,10 @@ interface PlanViewProps {
 /** The finished, checked plan with tabs and actions. */
 export function PlanView({
   plan,
+  events,
   cached,
+  recorded,
+  onRunLive,
   canSave,
   emailEnabled,
   onSave,
@@ -56,6 +68,7 @@ export function PlanView({
     budget: null,
     checklist: null,
     audit: null,
+    graph: null,
   });
 
   const { input } = plan;
@@ -107,89 +120,118 @@ export function PlanView({
     tabRefs.current[TABS[next].id]?.focus();
   };
 
-  const stats = [
-    { label: 'Total budget', value: formatINR(input.budget) },
-    { label: 'Allocated', value: formatINR(allocated), warn: allocated > input.budget },
-    { label: 'Per guest', value: formatINR(allocated / Math.max(1, input.guests)) },
-    { label: 'Issues caught / fixed', value: `${plan.audit.length} / ${fixed}` },
-    { label: 'Revision rounds', value: String(plan.rounds) },
-    { label: 'Planned in', value: formatDuration(plan.durationMs) },
+  const stats: { label: string; value: number; format: (n: number) => string; warn?: boolean }[] = [
+    { label: 'Total budget', value: input.budget, format: formatINR },
+    {
+      label: 'Allocated',
+      value: allocated,
+      format: formatINR,
+      warn: allocated > input.budget,
+    },
+    {
+      label: 'Per guest',
+      value: allocated / Math.max(1, input.guests),
+      format: formatINR,
+    },
+    { label: 'Issues caught', value: plan.audit.length, format: (n) => String(Math.round(n)) },
+    { label: 'Fixed', value: fixed, format: (n) => String(Math.round(n)) },
+    { label: 'Planned in', value: plan.durationMs, format: formatDuration },
   ];
 
   return (
-    <section aria-labelledby="plan-title" className="mt-8">
-      <div className="card p-5 sm:p-7">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
-            <p className="text-sm text-stone-400">
+    <section
+      aria-labelledby="plan-title"
+      className="print-expand flex flex-col gap-3 lg:h-full lg:min-h-0"
+    >
+      {recorded ? <RecordedBanner onRunLive={onRunLive} /> : null}
+      <div className="panel print-expand shrink-0 p-4 sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs text-stone-400 tabular-nums">
               {formatDate(input.date)} · {input.guests} guests
               {input.city ? ` · ${input.city}` : ''}
               {input.startTime && input.endTime ? ` · ${input.startTime}–${input.endTime}` : ''}
             </p>
-            <h2 id="plan-title" className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">
+            <h2
+              id="plan-title"
+              className="mt-0.5 truncate text-xl font-bold tracking-tight sm:text-2xl"
+              title={input.eventType}
+            >
               {input.eventType}
             </h2>
-            <p className="mt-2 max-w-3xl text-stone-300">{plan.summary}</p>
+            <p className="mt-1 line-clamp-2 text-sm text-stone-300" title={plan.summary}>
+              {plan.summary}
+            </p>
           </div>
-          <div className="flex flex-col items-end gap-2">
+          <div className="flex flex-col items-end gap-1.5">
             <VerifiedBadge verified={plan.verified} />
-            {cached ? (
+            {cached && !recorded ? (
               <span className="rounded-full border border-stone-700 px-2.5 py-0.5 text-xs text-stone-300">
                 ⚡ Instant replay from cache
               </span>
             ) : null}
+            <span className="text-[11px] text-stone-400">
+              {plan.rounds} revision round{plan.rounds === 1 ? '' : 's'}
+            </span>
           </div>
         </div>
 
-        <div className="mt-5">
+        <div className="mt-3">
           <ChecksStrip checks={plan.checks} />
         </div>
 
-        <dl className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <dl className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
           {stats.map((s) => (
-            <div key={s.label} className="rounded-xl border border-stone-800 bg-stone-950/50 p-3">
-              <dt className="text-xs text-stone-400">{s.label}</dt>
+            <div
+              key={s.label}
+              className="rounded-xl border border-stone-800 bg-stone-950/50 px-2.5 py-2"
+            >
+              <dt className="truncate text-[11px] text-stone-400">{s.label}</dt>
               <dd
-                className={`mt-1 text-lg font-semibold tabular-nums ${s.warn ? 'text-rose-300' : 'text-stone-100'}`}
+                className={`mt-0.5 truncate text-sm font-semibold tabular-nums sm:text-base ${s.warn ? 'text-rose-300' : 'text-stone-100'}`}
               >
-                {s.value}
+                <CountUp value={s.value} format={s.format} />
               </dd>
             </div>
           ))}
         </dl>
 
-        <div className="no-print mt-6 flex flex-wrap gap-2" aria-label="Plan actions" role="group">
-          <button type="button" className="btn-ghost" onClick={() => void copy()}>
-            Copy plan
+        <div className="no-print mt-3 flex flex-wrap gap-2" aria-label="Plan actions" role="group">
+          <button type="button" className={ACTION} onClick={() => void copy()}>
+            Copy
           </button>
-          <button type="button" className="btn-ghost" onClick={() => window.print()}>
-            Print / Save PDF
+          <button type="button" className={ACTION} onClick={() => window.print()}>
+            Print / PDF
           </button>
-          <button type="button" className="btn-ghost" onClick={() => downloadIcs(plan)}>
-            Download .ics
+          <button type="button" className={ACTION} onClick={() => downloadIcs(plan)}>
+            .ics
           </button>
           <button
             type="button"
-            className="btn-ghost"
+            className={ACTION}
             onClick={() => void save()}
             disabled={!canSave || busy === 'save'}
             title={canSave ? 'Save to your account' : 'Saving not configured'}
           >
-            {busy === 'save' ? 'Saving…' : 'Save plan'}
+            {busy === 'save' ? 'Saving…' : 'Save'}
           </button>
           {emailEnabled ? (
             <button
               type="button"
-              className="btn-ghost"
+              className={ACTION}
               aria-expanded={showEmail}
               aria-controls="email-form"
               onClick={() => setShowEmail((v) => !v)}
             >
-              Email me this plan
+              Email
             </button>
           ) : null}
-          <button type="button" className="btn-primary sm:ml-auto" onClick={onNewPlan}>
-            Plan another event
+          <button
+            type="button"
+            className="btn-primary min-h-11 px-3 py-1.5 sm:ml-auto lg:min-h-9"
+            onClick={onNewPlan}
+          >
+            Plan another
           </button>
         </div>
 
@@ -209,7 +251,7 @@ export function PlanView({
               <input
                 id="email-to"
                 type="email"
-                className="field"
+                className="field py-2"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 autoComplete="email"
@@ -217,23 +259,27 @@ export function PlanView({
                 required
               />
             </div>
-            <button type="submit" className="btn-primary" disabled={busy === 'email'}>
+            <button type="submit" className="btn-primary min-h-11" disabled={busy === 'email'}>
               {busy === 'email' ? 'Sending…' : 'Send'}
             </button>
           </form>
         ) : null}
-
-        <p
-          className="no-print mt-3 min-h-5 text-sm text-amber-300"
-          role="status"
-          aria-live="polite"
-        >
-          {toast}
-        </p>
       </div>
 
-      <div className="card no-print mt-4 p-2 sm:p-3">
-        <div role="tablist" aria-label="Plan sections" className="flex gap-1 overflow-x-auto p-1">
+      <p
+        className={`no-print pointer-events-none fixed bottom-24 left-1/2 z-40 -translate-x-1/2 rounded-full border border-amber-400/40 bg-stone-900/95 px-4 py-2 text-sm text-amber-200 shadow-xl transition-opacity lg:bottom-6 ${toast ? 'opacity-100' : 'opacity-0'}`}
+        role="status"
+        aria-live="polite"
+      >
+        {toast}
+      </p>
+
+      <div className="panel no-print flex min-h-[18rem] flex-col p-2 lg:min-h-0 lg:flex-1">
+        <div
+          role="tablist"
+          aria-label="Plan sections"
+          className="thin-scroll flex shrink-0 gap-1 overflow-x-auto p-1"
+        >
           {TABS.map((t, i) => {
             const selected = tab === t.id;
             const count =
@@ -243,7 +289,9 @@ export function PlanView({
                   ? plan.budget.length
                   : t.id === 'checklist'
                     ? plan.checklist.length
-                    : plan.audit.length;
+                    : t.id === 'audit'
+                      ? plan.audit.length
+                      : null;
             return (
               <button
                 key={t.id}
@@ -258,18 +306,20 @@ export function PlanView({
                 tabIndex={selected ? 0 : -1}
                 onClick={() => setTab(t.id)}
                 onKeyDown={(e) => onTabKey(e, i)}
-                className={`flex shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-sm font-medium transition-colors ${
+                className={`flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3.5 text-sm font-medium transition-colors lg:min-h-9 ${
                   selected
                     ? 'bg-amber-400 text-stone-950'
                     : 'text-stone-300 hover:bg-stone-800 hover:text-stone-100'
                 }`}
               >
                 {t.label}
-                <span
-                  className={`rounded-full px-1.5 text-xs tabular-nums ${selected ? 'bg-stone-950/15' : 'bg-stone-800 text-stone-400'}`}
-                >
-                  {count}
-                </span>
+                {count !== null ? (
+                  <span
+                    className={`rounded-full px-1.5 text-xs tabular-nums ${selected ? 'bg-stone-950/15' : 'bg-stone-800 text-stone-400'}`}
+                  >
+                    {count}
+                  </span>
+                ) : null}
               </button>
             );
           })}
@@ -279,7 +329,8 @@ export function PlanView({
           role="tabpanel"
           aria-labelledby={`tab-${tab}`}
           tabIndex={0}
-          className="p-3 sm:p-5"
+          className={`motion-stage-in min-h-0 flex-1 p-2 sm:p-3 thin-scroll lg:overflow-y-auto`}
+          key={tab}
         >
           {tab === 'schedule' ? <ScheduleTab items={plan.schedule} /> : null}
           {tab === 'budget' ? (
@@ -287,6 +338,13 @@ export function PlanView({
           ) : null}
           {tab === 'checklist' ? (
             <ChecklistTab key={planKey} items={plan.checklist} planKey={planKey} />
+          ) : null}
+          {tab === 'graph' ? (
+            <GraphStage
+              events={events}
+              running={false}
+              className="h-[26rem] lg:h-full lg:min-h-[21rem]"
+            />
           ) : null}
           {tab === 'audit' ? (
             <div className="space-y-8">

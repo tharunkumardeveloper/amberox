@@ -44,3 +44,4 @@ Thumbs.db
 
 # Local scratch files
 .scratch/
+!client/public/robots.txt

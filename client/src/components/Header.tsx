@@ -21,14 +21,14 @@ export function Header({
   onHome,
 }: HeaderProps) {
   return (
-    <header className="sticky top-0 z-30 border-b border-stone-800/80 bg-stone-950/80 backdrop-blur-md">
+    <header className="relative z-30 h-14 shrink-0 border-b border-stone-800/80 bg-stone-950/70 backdrop-blur-md">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-amber-400 focus:px-3 focus:py-2 focus:text-stone-950"
       >
         Skip to content
       </a>
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+      <div className="flex h-full items-center justify-between gap-3 px-4">
         <button
           type="button"
           onClick={onHome}
@@ -38,11 +38,11 @@ export function Header({
           <img
             src="/emblem-192.webp"
             alt="Amberox logo"
-            width={36}
-            height={36}
-            className="h-9 w-9"
+            width={32}
+            height={32}
+            className="h-8 w-8"
           />
-          <span className="text-lg font-semibold tracking-[0.28em] text-stone-100">
+          <span className="text-base font-semibold tracking-[0.28em] text-stone-100 sm:text-lg">
             AMBERO<span className="text-amber-400">X</span>
           </span>
         </button>
@@ -50,7 +50,7 @@ export function Header({
           {authEnabled ? (
             user ? (
               <>
-                <button type="button" className="btn-ghost" onClick={onOpenPlans}>
+                <button type="button" className="btn-ghost min-h-10 px-3" onClick={onOpenPlans}>
                   My plans
                 </button>
                 {user.photoURL ? (
@@ -63,12 +63,17 @@ export function Header({
                     className="hidden h-8 w-8 rounded-full border border-stone-700 sm:block"
                   />
                 ) : null}
-                <button type="button" className="btn-ghost" onClick={onSignOut}>
+                <button type="button" className="btn-ghost min-h-10 px-3" onClick={onSignOut}>
                   Sign out
                 </button>
               </>
             ) : (
-              <button type="button" className="btn-ghost" onClick={onSignIn} disabled={authBusy}>
+              <button
+                type="button"
+                className="btn-ghost min-h-10 px-3"
+                onClick={onSignIn}
+                disabled={authBusy}
+              >
                 <GoogleMark />
                 {authBusy ? 'Signing in…' : 'Sign in to save'}
               </button>

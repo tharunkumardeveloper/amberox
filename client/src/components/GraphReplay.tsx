@@ -40,11 +40,11 @@ export function GraphReplay({
   const disabled = events.length < 2;
 
   return (
-    <div className="mt-3 rounded-xl border border-stone-800 bg-stone-950/60 p-3">
+    <div className="shrink-0 rounded-xl border border-stone-800 bg-stone-950/60 px-2.5 py-2">
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
-          className="btn-ghost px-3 py-1.5"
+          className="btn-ghost min-h-11 px-3 py-1.5 lg:min-h-9"
           onClick={playing ? onPause : onPlay}
           disabled={disabled}
           aria-label={playing ? 'Pause replay' : 'Replay how the graph grew'}
@@ -54,7 +54,7 @@ export function GraphReplay({
         </button>
         <button
           type="button"
-          className="btn-ghost px-3 py-1.5 tabular-nums"
+          className="btn-ghost min-h-11 px-3 py-1.5 tabular-nums lg:min-h-9"
           onClick={onSpeed}
           aria-label={`Playback speed ${speed} times. Change speed`}
         >
@@ -78,7 +78,7 @@ export function GraphReplay({
         />
         <button
           type="button"
-          className={`btn px-3 py-1.5 ${follow ? 'border border-emerald-400/50 text-emerald-300' : 'btn-ghost'}`}
+          className={`btn min-h-11 px-3 py-1.5 lg:min-h-9 ${follow ? 'border border-emerald-400/50 text-emerald-300' : 'btn-ghost'}`}
           onClick={onLive}
           aria-pressed={follow}
         >
@@ -88,7 +88,7 @@ export function GraphReplay({
           {running ? 'Live' : 'Latest'}
         </button>
       </div>
-      <p className="mt-2 truncate text-xs text-stone-400" aria-live="off">
+      <p className="mt-1.5 truncate text-[11px] text-stone-400" aria-live="off">
         <span className="tabular-nums text-stone-300">
           {events.length ? `${position + 1}/${events.length}` : '0/0'}
         </span>

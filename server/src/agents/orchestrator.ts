@@ -244,6 +244,24 @@ export async function runPlanner({
     );
   }
 
+  // Safety net: never ship an overspent plan. If Workhorse still could not fit
+  // the budget after the last round, code trims it and records that openly.
+  if (review.blocking.some((i) => i.code === 'budget.over_total')) {
+    const fix = fitBudget(draft, input.budget);
+    emit({ type: 'agent_thinking', agent: 'devils_advocate', message: `Safety net: ${fix}` });
+    review = await reviewPlan(reviewCtx, draft, false);
+    for (const entry of audit) {
+      if (
+        entry.code === 'budget.over_total' &&
+        entry.status === 'unresolved' &&
+        !review.blocking.some((i) => sameIssue(entry, i))
+      ) {
+        entry.status = 'fixed';
+        entry.fix = `Safety net (code): ${fix}`;
+      }
+    }
+  }
+
   for (const check of review.checks) {
     for (const issue of check.issues.filter((i) => i.severity === 'warning')) {
       audit.push({
@@ -273,6 +291,31 @@ export async function runPlanner({
     generatedAt: new Date().toISOString(),
     durationMs: Date.now() - startedAt,
   };
+}
+
+const RESERVE_RE = /contingenc|buffer|reserve|misc/i;
+
+/**
+ * Deterministically brings the budget within the limit: trims reserve lines
+ * (contingency, buffer, misc) first, then scales the remaining lines down
+ * proportionally. Returns a human-readable description of what changed.
+ */
+export function fitBudget(draft: PlanDraft, limit: number): string {
+  let excess = budgetTotal(draft.budget) - limit;
+  const changes: string[] = [];
+  for (const line of draft.budget.filter((l) => RESERVE_RE.test(l.category))) {
+    if (excess <= 0) break;
+    const cut = Math.min(excess, line.amount - 1);
+    line.amount -= cut;
+    excess -= cut;
+    changes.push(`trimmed ${line.category} by ${inr(cut)}`);
+  }
+  if (excess > 0) {
+    const factor = limit / budgetTotal(draft.budget);
+    for (const line of draft.budget) line.amount = Math.max(1, Math.floor(line.amount * factor));
+    changes.push(`scaled every line by ${Math.round(factor * 1000) / 10}%`);
+  }
+  return `${changes.join(', then ')} so the plan fits the ${inr(limit)} budget (now ${inr(budgetTotal(draft.budget))}).`;
 }
 
 /** Final timeline line for a finished run. */

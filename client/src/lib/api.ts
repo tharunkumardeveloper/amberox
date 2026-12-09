@@ -1,5 +1,13 @@
 import { createSseParser } from './sse';
-import type { ApiConfig, EventInput, PlanResult, StreamEvent } from '../types';
+import type {
+  ApiConfig,
+  BriefDraft,
+  EventInput,
+  IntakeMessage,
+  IntakeResponse,
+  PlanResult,
+  StreamEvent,
+} from '../types';
 
 /** Base URL of the Amberox API (Render in production). */
 export const API_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:8080').replace(
@@ -35,22 +43,18 @@ async function toApiError(response: Response): Promise<ApiError> {
   return new ApiError(body.error ?? fallback, response.status, body.fieldErrors);
 }
 
-/**
- * Starts a planning run and streams agent events. Uses fetch + a manual SSE
- * parser because EventSource cannot send a POST body. Resolves when the stream
- * ends; abort with the given signal to cancel.
- */
-export async function streamPlan(
-  input: EventInput,
+/** Opens an SSE endpoint with fetch and forwards every parsed event until the stream ends. */
+async function streamEvents(
+  path: string,
+  init: RequestInit,
   onEvent: (event: StreamEvent) => void,
   signal: AbortSignal,
 ): Promise<void> {
   let response: Response;
   try {
-    response = await fetch(`${API_URL}/api/plan`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-      body: JSON.stringify(input),
+    response = await fetch(`${API_URL}${path}`, {
+      ...init,
+      headers: { ...init.headers, Accept: 'text/event-stream' },
       signal,
     });
   } catch (error) {
@@ -76,6 +80,58 @@ export async function streamPlan(
     parser.push(value);
   }
   parser.end();
+}
+
+/**
+ * Starts a live planning run and streams agent events. Uses fetch + a manual
+ * SSE parser because EventSource cannot send a POST body. Resolves when the
+ * stream ends; abort with the given signal to cancel.
+ */
+export function streamPlan(
+  input: EventInput,
+  onEvent: (event: StreamEvent) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  return streamEvents(
+    '/api/plan',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+    onEvent,
+    signal,
+  );
+}
+
+/** Replays a real recorded run (same SSE format, zero AI calls, no quota used). */
+export function streamExample(
+  onEvent: (event: StreamEvent) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  return streamEvents('/api/plan/example', { method: 'GET' }, onEvent, signal);
+}
+
+/** One concierge turn: the chat so far plus the current brief in, a reply and updated brief out. */
+export async function intake(
+  messages: IntakeMessage[],
+  brief: BriefDraft,
+  signal?: AbortSignal,
+): Promise<IntakeResponse> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/api/intake`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages, brief }),
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new ApiError('Could not reach the Amberox server.', 0);
+  }
+  if (!response.ok) throw await toApiError(response);
+  return (await response.json()) as IntakeResponse;
 }
 
 /** Reads public server capabilities (e.g. whether email delivery is set up). */

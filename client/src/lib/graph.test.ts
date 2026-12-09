@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { buildGraph, eventsFromPlan } from './graph';
+import { buildGraph, eventsFromPlan, type GraphState } from './graph';
 import { ev, PLAN, STEPS } from './fixtures';
+import type { Step, StreamEvent } from '../types';
 
 const events = [
   ev({ type: 'run_started', cached: false }),
@@ -24,10 +25,11 @@ const events = [
 describe('buildGraph', () => {
   it('grows step nodes and dependency edges once Mastermind plans', () => {
     const before = buildGraph(events, 0);
-    expect(before.nodes.map((n) => n.id)).toEqual(['brief', 'mastermind']);
+    expect(before.nodes.map((n) => n.id)).toEqual(['brief', 'mastermind', 'final']);
+    expect(before.nodes.find((n) => n.id === 'final')?.status).toBe('pending');
 
     const after = buildGraph(events, 1);
-    expect(after.nodes).toHaveLength(5);
+    expect(after.nodes).toHaveLength(6);
     expect(after.edges.map((e) => e.id)).toEqual(
       expect.arrayContaining(['mastermind->step-s1', 'step-s1->step-s2', 'step-s1->step-s3']),
     );
@@ -58,5 +60,182 @@ describe('buildGraph', () => {
     expect(buildGraph(synthetic).nodes.some((n) => n.id === 'final' && n.status === 'done')).toBe(
       true,
     );
+  });
+});
+
+/** A longer run: 4 steps (diamond), two rejected reviews with fixes, then approval. */
+const DIAMOND: Step[] = [
+  { ...STEPS[0], id: 'a', dependsOn: [] },
+  { ...STEPS[1], id: 'b', dependsOn: ['a'] },
+  { ...STEPS[2], id: 'c', dependsOn: ['a'] },
+  { ...STEPS[2], id: 'd', dependsOn: ['b', 'c'], output: 'checklist' },
+];
+const twoRounds: StreamEvent[] = [
+  ev({ type: 'run_started', cached: false }),
+  ev({ type: 'agent_thinking', agent: 'mastermind' }),
+  ev({ type: 'graph_created', steps: DIAMOND, constraints: [], summary: '' }),
+  ...DIAMOND.flatMap((s) => [
+    ev({ type: 'step_started', stepId: s.id }),
+    ev({ type: 'step_completed', stepId: s.id, section: s.output, itemCount: 3 }),
+  ]),
+  ev({ type: 'agent_thinking', agent: 'devils_advocate' }),
+  ev({
+    type: 'review_completed',
+    round: 1,
+    passed: false,
+    issues: [],
+    risks: [],
+    sendBack: ['budget', 'schedule'],
+  }),
+  ev({ type: 'revision_started', round: 1, section: 'budget', feedback: [] }),
+  ev({ type: 'revision_started', round: 1, section: 'schedule', feedback: [] }),
+  ev({ type: 'revision_completed', round: 1, section: 'budget', changes: '' }),
+  ev({ type: 'revision_completed', round: 1, section: 'schedule', changes: '' }),
+  ev({ type: 'agent_thinking', agent: 'devils_advocate' }),
+  ev({ type: 'agent_thinking', agent: 'system', message: 'Gemini limit reached; waiting 21s' }),
+  ev({
+    type: 'review_completed',
+    round: 2,
+    passed: false,
+    issues: [],
+    risks: [],
+    sendBack: ['checklist'],
+  }),
+  ev({ type: 'revision_started', round: 2, section: 'checklist', feedback: [] }),
+  ev({ type: 'revision_completed', round: 2, section: 'checklist', changes: '' }),
+  ev({ type: 'agent_thinking', agent: 'devils_advocate' }),
+  ev({
+    type: 'review_completed',
+    round: 3,
+    passed: true,
+    issues: [],
+    risks: [],
+    sendBack: [],
+  }),
+  ev({ type: 'run_completed', result: PLAN }),
+];
+
+/** Asserts the graph has no dangling nodes and every node lies on a brief → final path. */
+function expectConnected(graph: GraphState, label: string) {
+  const ids = new Set(graph.nodes.map((n) => n.id));
+  for (const edge of graph.edges) {
+    expect(ids.has(edge.source), `${label}: edge source ${edge.source}`).toBe(true);
+    expect(ids.has(edge.target), `${label}: edge target ${edge.target}`).toBe(true);
+  }
+  for (const node of graph.nodes) {
+    if (node.id !== 'brief') {
+      expect(
+        graph.edges.some((e) => e.target === node.id),
+        `${label}: ${node.id} has no incoming edge`,
+      ).toBe(true);
+    }
+    if (node.id !== 'final') {
+      expect(
+        graph.edges.some((e) => e.source === node.id),
+        `${label}: ${node.id} has no outgoing edge`,
+      ).toBe(true);
+    }
+  }
+  // Every node is reachable from the brief.
+  const seen = new Set(['brief']);
+  const queue = ['brief'];
+  while (queue.length) {
+    const id = queue.shift()!;
+    for (const e of graph.edges) {
+      if (e.source === id && !seen.has(e.target)) {
+        seen.add(e.target);
+        queue.push(e.target);
+      }
+    }
+  }
+  expect(
+    [...ids].filter((id) => !seen.has(id)),
+    `${label}: unreachable`,
+  ).toEqual([]);
+  // Edges always point to a later column (left-to-right layout, no back-edges).
+  const x = new Map(graph.nodes.map((n) => [n.id, n.x]));
+  for (const e of graph.edges) {
+    expect(x.get(e.target)!, `${label}: ${e.id} points backwards`).toBeGreaterThan(
+      x.get(e.source)!,
+    );
+  }
+}
+
+describe('graph connectivity', () => {
+  it.each([
+    ['simple run', events],
+    ['two revision rounds', twoRounds],
+    ['saved plan', eventsFromPlan({ ...PLAN, audit: [], rounds: 1 })],
+    [
+      'saved plan with fixes',
+      eventsFromPlan({
+        ...PLAN,
+        rounds: 2,
+        audit: [
+          {
+            round: 1,
+            section: 'budget',
+            source: 'validator',
+            code: 'budget.over_total',
+            issue: 'Over budget',
+            status: 'fixed',
+            fix: 'Trimmed decor',
+          },
+          {
+            round: 2,
+            section: 'schedule',
+            source: 'ai_review',
+            code: 'ai.gap',
+            issue: 'No buffer',
+            status: 'fixed',
+            fix: 'Added buffer',
+          },
+        ],
+      }),
+    ],
+  ])('has no dangling nodes at any replay position (%s)', (_name, list) => {
+    for (let upTo = 0; upTo < list.length; upTo++) {
+      expectConnected(buildGraph(list, upTo), `${_name} @${upTo}`);
+    }
+  });
+
+  it('keeps the two-round run fully linked: review → fixes → next review → final', () => {
+    const full = buildGraph(twoRounds);
+    const edgeIds = full.edges.map((e) => e.id);
+    expect(edgeIds).toEqual(
+      expect.arrayContaining([
+        'step-d->review-1',
+        'review-1->fix-1-budget',
+        'review-1->fix-1-schedule',
+        'fix-1-budget->review-2',
+        'fix-1-schedule->review-2',
+        'review-2->fix-2-checklist',
+        'fix-2-checklist->review-3',
+        'review-3->final',
+      ]),
+    );
+    expect(full.edges.some((e) => e.kind === 'pending')).toBe(false);
+    // While running, the frontier flows into a pending final node.
+    const mid = buildGraph(twoRounds, 5);
+    expect(mid.edges.filter((e) => e.target === 'final').every((e) => e.kind === 'pending')).toBe(
+      true,
+    );
+  });
+
+  it('survives self-references, unknown ids and dependency cycles', () => {
+    const weird: Step[] = [
+      { ...STEPS[0], id: 'x', dependsOn: ['x', 'ghost'] },
+      { ...STEPS[1], id: 'y', dependsOn: ['z'] },
+      { ...STEPS[2], id: 'z', dependsOn: ['y'] },
+    ];
+    const list = [
+      ev({ type: 'run_started', cached: false }),
+      ev({ type: 'graph_created', steps: weird, constraints: [], summary: '' }),
+      ev({ type: 'revision_started', round: 1, section: 'budget', feedback: [] }),
+      ev({ type: 'run_failed', error: 'boom' }),
+    ];
+    for (let upTo = 0; upTo < list.length; upTo++) {
+      expectConnected(buildGraph(list, upTo), `weird @${upTo}`);
+    }
   });
 });

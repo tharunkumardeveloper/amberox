@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { ApiError, streamPlan } from '../lib/api';
+import { ApiError, streamExample, streamPlan } from '../lib/api';
 import { eventsFromPlan } from '../lib/graph';
 import type { EventInput, PlanResult, StreamEvent } from '../types';
 
@@ -12,8 +12,14 @@ export interface PlanRunState {
   error: string | null;
   fieldErrors?: Record<string, string[]>;
   input: EventInput | null;
-  /** 'live' for a fresh run, 'saved' when loaded from Firestore. */
+  /** 'live' for a streamed run (real or recorded), 'saved' when loaded from Firestore. */
   source: 'live' | 'saved';
+  /** True when the stream is a replay of a real recorded run (zero AI calls). */
+  recorded: boolean;
+  /** True when the failure was caused by the AI provider's rate limit / quota. */
+  rateLimited: boolean;
+  /** Increments for every run or loaded plan, so the UI can tell runs apart. */
+  runId: number;
 }
 
 const INITIAL: PlanRunState = {
@@ -23,42 +29,64 @@ const INITIAL: PlanRunState = {
   error: null,
   input: null,
   source: 'live',
+  recorded: false,
+  rateLimited: false,
+  runId: 0,
 };
+
+type Streamer = (onEvent: (event: StreamEvent) => void, signal: AbortSignal) => Promise<void>;
 
 /**
  * Owns one planning run: streams agent events from the API, collects them in
- * order, and exposes the final plan or a friendly error. Also loads saved
- * plans by synthesising their event history for the graph replay.
+ * order, and exposes the final plan or a friendly error. Also replays the free
+ * recorded example and loads saved plans by synthesising their event history.
  */
 export function usePlanRun() {
   const [state, setState] = useState<PlanRunState>(INITIAL);
   const controllerRef = useRef<AbortController | null>(null);
 
-  const start = useCallback(async (input: EventInput) => {
+  const run = useCallback(async (stream: Streamer, input: EventInput | null, recorded: boolean) => {
     controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
-    setState({ ...INITIAL, status: 'running', input });
+    setState((prev) => ({
+      ...INITIAL,
+      status: 'running',
+      input,
+      recorded,
+      runId: prev.runId + 1,
+    }));
 
     let finished = false;
     try {
-      await streamPlan(
-        input,
-        (event) => {
-          if (event.type === 'run_completed' || event.type === 'run_failed') finished = true;
-          setState((prev) => {
-            const events = [...prev.events, event];
-            if (event.type === 'run_completed') {
-              return { ...prev, events, status: 'done', result: event.result };
-            }
-            if (event.type === 'run_failed') {
-              return { ...prev, events, status: 'error', error: event.error };
-            }
-            return { ...prev, events };
-          });
-        },
-        controller.signal,
-      );
+      await stream((event) => {
+        if (event.type === 'run_completed' || event.type === 'run_failed') finished = true;
+        setState((prev) => {
+          const events = [...prev.events, event];
+          switch (event.type) {
+            case 'run_started':
+              return { ...prev, events, recorded: prev.recorded || Boolean(event.recorded) };
+            case 'run_completed':
+              return {
+                ...prev,
+                events,
+                status: 'done',
+                result: event.result,
+                input: event.result.input,
+              };
+            case 'run_failed':
+              return {
+                ...prev,
+                events,
+                status: 'error',
+                error: event.error,
+                rateLimited: Boolean(event.rateLimited),
+              };
+            default:
+              return { ...prev, events };
+          }
+        });
+      }, controller.signal);
       if (!finished && !controller.signal.aborted) {
         setState((prev) => ({
           ...prev,
@@ -74,33 +102,48 @@ export function usePlanRun() {
         status: 'error',
         error: apiError?.message ?? 'Something went wrong while planning. Please try again.',
         fieldErrors: apiError?.fieldErrors,
+        rateLimited: apiError?.status === 429,
       }));
     }
   }, []);
 
+  /** Starts a live run (uses AI quota). */
+  const start = useCallback(
+    (input: EventInput) =>
+      run((onEvent, signal) => streamPlan(input, onEvent, signal), input, false),
+    [run],
+  );
+
+  /** Replays the recorded example run (free, instant, honest about being recorded). */
+  const startExample = useCallback(
+    (input: EventInput | null = null) => run(streamExample, input, true),
+    [run],
+  );
+
   const cancel = useCallback(() => {
     controllerRef.current?.abort();
     controllerRef.current = null;
-    setState((prev) => ({ ...INITIAL, input: prev.input }));
+    setState((prev) => ({ ...INITIAL, input: prev.input, runId: prev.runId }));
   }, []);
 
   const reset = useCallback(() => {
     controllerRef.current?.abort();
     controllerRef.current = null;
-    setState(INITIAL);
+    setState((prev) => ({ ...INITIAL, runId: prev.runId }));
   }, []);
 
   const loadPlan = useCallback((plan: PlanResult) => {
     controllerRef.current?.abort();
-    setState({
+    setState((prev) => ({
+      ...INITIAL,
       status: 'done',
       events: eventsFromPlan(plan),
       result: plan,
-      error: null,
       input: plan.input,
       source: 'saved',
-    });
+      runId: prev.runId + 1,
+    }));
   }, []);
 
-  return { state, start, cancel, reset, loadPlan };
+  return { state, start, startExample, cancel, reset, loadPlan };
 }

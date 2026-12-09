@@ -111,7 +111,7 @@ interface BaseEvent {
 
 export type StreamEvent = BaseEvent &
   (
-    | { type: 'run_started'; cached: boolean }
+    | { type: 'run_started'; cached: boolean; recorded?: boolean }
     | { type: 'agent_thinking' }
     | { type: 'graph_created'; steps: Step[]; constraints: string[]; summary: string }
     | { type: 'step_started'; stepId: string }
@@ -127,12 +127,47 @@ export type StreamEvent = BaseEvent &
     | { type: 'revision_started'; round: number; section: Section; feedback: string[] }
     | { type: 'revision_completed'; round: number; section: Section; changes: string }
     | { type: 'run_completed'; result: PlanResult }
-    | { type: 'run_failed'; error: string }
+    | { type: 'run_failed'; error: string; rateLimited?: boolean }
   );
 
 export type StreamEventType = StreamEvent['type'];
 
 export interface ApiConfig {
   emailEnabled: boolean;
+  /** True when the Groq-powered concierge (POST /api/intake) is available. */
+  chatEnabled?: boolean;
   model: string;
+  /** The brief behind the free recorded example run (GET /api/plan/example). */
+  exampleInput?: EventInput;
+}
+
+/** A partially filled event brief, as the concierge understands it so far. */
+export interface BriefDraft {
+  eventType?: string;
+  date?: string;
+  budget?: number;
+  guests?: number;
+  city?: string;
+  startTime?: string;
+  endTime?: string;
+  notes?: string;
+}
+
+export type BriefField = keyof BriefDraft;
+export type RequiredBriefField = 'eventType' | 'date' | 'budget' | 'guests';
+
+export interface IntakeMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+/** Reply from POST /api/intake. */
+export interface IntakeResponse {
+  reply: string;
+  brief: BriefDraft;
+  missing: RequiredBriefField[];
+  ready: boolean;
+  suggestions: string[];
+  /** Fields this turn changed (the UI flashes them). */
+  changed: BriefField[];
 }

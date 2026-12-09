@@ -1,0 +1,480 @@
+{
+  "recordedAt": "2026-12-09T04:33:21.933Z",
+  "note": "A real, unedited Amberox run (live Gemini calls) of the Try-an-example brief, replayed for free so demos never spend AI quota.",
+  "events": [
+    {
+      "type": "run_started",
+      "agent": "system",
+      "cached": false,
+      "message": "Brief received: College tech fest, 200 guests, ₹50,000",
+      "seq": 0,
+      "t": 0
+    },
+    {
+      "type": "agent_thinking",
+      "agent": "mastermind",
+      "message": "Mastermind is breaking the event into steps…",
+      "seq": 1,
+      "t": 0
+    },
+    {
+      "type": "graph_created",
+      "agent": "mastermind",
+      "steps": [
+        {
+          "id": "s1",
+          "title": "Draft Schedule",
+          "description": "Create a timed run of show for the hackathon, workshops, and prize ceremony.",
+          "dependsOn": [],
+          "assignedTo": "workhorse",
+          "output": "schedule"
+        },
+        {
+          "id": "s2",
+          "title": "Allocate Budget",
+          "description": "Split the 50000 INR budget across prizes, food, and logistics for 200 guests.",
+          "dependsOn": ["s1"],
+          "assignedTo": "workhorse",
+          "output": "budget"
+        },
+        {
+          "id": "s3",
+          "title": "Preparation Checklist",
+          "description": "Compile a comprehensive checklist for venue setup, participant registration, and vendor coordination.",
+          "dependsOn": ["s1", "s2"],
+          "assignedTo": "workhorse",
+          "output": "checklist"
+        }
+      ],
+      "constraints": [
+        "Total spend <= 50000 INR",
+        "Time window from 09:00 to 18:00 on 2027-01-08",
+        "Accommodate 200 guests",
+        "Venue in Chennai",
+        "Cover hackathon, 3 workshops, and prize ceremony"
+      ],
+      "summary": "College tech fest in Chennai: outline the schedule, allocate the budget, and prepare the checklist.",
+      "message": "Mastermind assigned 3 steps to Workhorse",
+      "seq": 2,
+      "t": 1714
+    },
+    {
+      "type": "step_started",
+      "agent": "workhorse",
+      "stepId": "s1",
+      "message": "Workhorse started \"Draft Schedule\"",
+      "seq": 3,
+      "t": 1714
+    },
+    {
+      "type": "step_completed",
+      "agent": "workhorse",
+      "stepId": "s1",
+      "section": "schedule",
+      "itemCount": 9,
+      "message": "Workhorse drafted the schedule (9 items) for \"Draft Schedule\"",
+      "seq": 4,
+      "t": 6007
+    },
+    {
+      "type": "step_started",
+      "agent": "workhorse",
+      "stepId": "s2",
+      "message": "Workhorse started \"Allocate Budget\"",
+      "seq": 5,
+      "t": 6007
+    },
+    {
+      "type": "step_completed",
+      "agent": "workhorse",
+      "stepId": "s2",
+      "section": "budget",
+      "itemCount": 5,
+      "message": "Workhorse drafted the budget (5 items) for \"Allocate Budget\"",
+      "seq": 6,
+      "t": 9347
+    },
+    {
+      "type": "step_started",
+      "agent": "workhorse",
+      "stepId": "s3",
+      "message": "Workhorse started \"Preparation Checklist\"",
+      "seq": 7,
+      "t": 9347
+    },
+    {
+      "type": "step_completed",
+      "agent": "workhorse",
+      "stepId": "s3",
+      "section": "checklist",
+      "itemCount": 10,
+      "message": "Workhorse drafted the checklist (10 items) for \"Preparation Checklist\"",
+      "seq": 8,
+      "t": 11336
+    },
+    {
+      "type": "agent_thinking",
+      "agent": "devils_advocate",
+      "message": "Devil's Advocate is running 5 checks and hunting for risks…",
+      "seq": 9,
+      "t": 11337
+    },
+    {
+      "type": "review_completed",
+      "agent": "devils_advocate",
+      "round": 0,
+      "passed": false,
+      "issues": [
+        {
+          "code": "checklist.missing_essential",
+          "check": "checklist",
+          "section": "checklist",
+          "severity": "error",
+          "message": "Checklist has no task for permissions / approvals."
+        }
+      ],
+      "risks": [
+        {
+          "section": "checklist",
+          "severity": "high",
+          "issue": "Missing a task to obtain necessary permissions, licenses, or college management approvals for hosting the tech fest.",
+          "suggestion": "Add a high priority task 'Secure institutional approvals and administrative permissions' at T-28d.",
+          "blocking": true
+        },
+        {
+          "section": "schedule",
+          "severity": "medium",
+          "issue": "Back-to-back scheduling of three distinct technical workshops from 11:00 to 15:00 with no buffer time for speaker transitions or Q&A overflow.",
+          "suggestion": "Add 10-minute buffer gaps between workshops or reduce workshop durations slightly to prevent schedule cascading delays.",
+          "blocking": false
+        },
+        {
+          "section": "budget",
+          "severity": "medium",
+          "issue": "Food and refreshments budget of INR 16000 for 200 guests equates to only INR 80 per person, which is unrealistic for quality lunch and refreshments in Chennai.",
+          "suggestion": "Increase the food budget line or adjust guest count expectations by reallocating funds from less critical categories.",
+          "blocking": false
+        }
+      ],
+      "sendBack": ["checklist"],
+      "message": "Devil's Advocate rejected the checklist: Checklist has no task for permissions / approvals.",
+      "seq": 10,
+      "t": 19784
+    },
+    {
+      "type": "revision_started",
+      "agent": "workhorse",
+      "round": 1,
+      "section": "checklist",
+      "feedback": [
+        "Checklist has no task for permissions / approvals.",
+        "Missing a task to obtain necessary permissions, licenses, or college management approvals for hosting the tech fest. Fix: Add a high priority task 'Secure institutional approvals and administrative permissions' at T-28d."
+      ],
+      "message": "Workhorse is fixing the checklist (2 issues)",
+      "seq": 11,
+      "t": 19784
+    },
+    {
+      "type": "revision_completed",
+      "agent": "workhorse",
+      "round": 1,
+      "section": "checklist",
+      "changes": "Added high priority task 'Secure institutional approvals and administrative permissions' at T-28d as requested.",
+      "message": "Workhorse fixed the checklist ✓ Added high priority task 'Secure institutional approvals and administrative permissions' at T-28d as requested.",
+      "seq": 12,
+      "t": 27473
+    },
+    {
+      "type": "agent_thinking",
+      "agent": "devils_advocate",
+      "message": "Devil's Advocate is re-checking the fixes (round 1)…",
+      "seq": 13,
+      "t": 27473
+    },
+    {
+      "type": "review_completed",
+      "agent": "devils_advocate",
+      "round": 1,
+      "passed": true,
+      "issues": [],
+      "risks": [],
+      "sendBack": [],
+      "message": "Devil's Advocate re-checked round 1: 5/5 checks pass ✓",
+      "seq": 14,
+      "t": 27473
+    },
+    {
+      "type": "run_completed",
+      "agent": "system",
+      "result": {
+        "input": {
+          "eventType": "College tech fest",
+          "date": "2027-01-08",
+          "budget": 50000,
+          "guests": 200,
+          "city": "Chennai",
+          "startTime": "09:00",
+          "endTime": "18:00",
+          "notes": "Hackathon, 3 workshops, prize ceremony"
+        },
+        "summary": "College tech fest in Chennai: outline the schedule, allocate the budget, and prepare the checklist.",
+        "steps": [
+          {
+            "id": "s1",
+            "title": "Draft Schedule",
+            "description": "Create a timed run of show for the hackathon, workshops, and prize ceremony.",
+            "dependsOn": [],
+            "assignedTo": "workhorse",
+            "output": "schedule"
+          },
+          {
+            "id": "s2",
+            "title": "Allocate Budget",
+            "description": "Split the 50000 INR budget across prizes, food, and logistics for 200 guests.",
+            "dependsOn": ["s1"],
+            "assignedTo": "workhorse",
+            "output": "budget"
+          },
+          {
+            "id": "s3",
+            "title": "Preparation Checklist",
+            "description": "Compile a comprehensive checklist for venue setup, participant registration, and vendor coordination.",
+            "dependsOn": ["s1", "s2"],
+            "assignedTo": "workhorse",
+            "output": "checklist"
+          }
+        ],
+        "constraints": [
+          "Total spend <= 50000 INR",
+          "Time window from 09:00 to 18:00 on 2027-01-08",
+          "Accommodate 200 guests",
+          "Venue in Chennai",
+          "Cover hackathon, 3 workshops, and prize ceremony"
+        ],
+        "schedule": [
+          {
+            "time_start": "09:00",
+            "time_end": "09:30",
+            "activity": "Registration and Welcome Address",
+            "owner": "Volunteer lead"
+          },
+          {
+            "time_start": "09:30",
+            "time_end": "11:00",
+            "activity": "Hackathon Kick-off and Coding Session Part 1",
+            "owner": "Technical lead"
+          },
+          {
+            "time_start": "11:00",
+            "time_end": "12:00",
+            "activity": "Workshop 1: Web Development Basics",
+            "owner": "Workshop coordinator"
+          },
+          {
+            "time_start": "12:00",
+            "time_end": "13:00",
+            "activity": "Lunch Break",
+            "owner": "Caterer"
+          },
+          {
+            "time_start": "13:00",
+            "time_end": "14:00",
+            "activity": "Workshop 2: AI & Machine Learning",
+            "owner": "Workshop coordinator"
+          },
+          {
+            "time_start": "14:00",
+            "time_end": "15:00",
+            "activity": "Workshop 3: Cybersecurity Trends",
+            "owner": "Workshop coordinator"
+          },
+          {
+            "time_start": "15:00",
+            "time_end": "16:30",
+            "activity": "Hackathon Final Coding and Submission",
+            "owner": "Technical lead"
+          },
+          {
+            "time_start": "16:30",
+            "time_end": "17:30",
+            "activity": "Judging and Prize Ceremony",
+            "owner": "Host"
+          },
+          {
+            "time_start": "17:30",
+            "time_end": "18:00",
+            "activity": "Closing Remarks and Cleanup",
+            "owner": "Volunteer lead"
+          }
+        ],
+        "budget": [
+          {
+            "category": "Venue",
+            "amount": 15000,
+            "notes": "Auditorium and lab rentals in Chennai"
+          },
+          {
+            "category": "Food & refreshments",
+            "amount": 16000,
+            "notes": "Snacks and lunch for 200 guests"
+          },
+          {
+            "category": "Prizes & Awards",
+            "amount": 10000,
+            "notes": "Hackathon winners and workshop certificates"
+          },
+          {
+            "category": "Decor & Branding",
+            "amount": 4000,
+            "notes": "Banners, standees, and stage setup"
+          },
+          {
+            "category": "Contingency",
+            "amount": 5000,
+            "notes": "10 percent buffer for miscellaneous expenses"
+          }
+        ],
+        "checklist": [
+          {
+            "task": "Book auditorium and labs in Chennai",
+            "due": "T-30d",
+            "priority": "high"
+          },
+          {
+            "task": "Secure institutional approvals and administrative permissions",
+            "due": "T-28d",
+            "priority": "high"
+          },
+          {
+            "task": "Finalize caterer for lunch and refreshments for 200 guests",
+            "due": "T-25d",
+            "priority": "high"
+          },
+          {
+            "task": "Launch online registration portal and promote hackathon",
+            "due": "T-25d",
+            "priority": "high"
+          },
+          {
+            "task": "Confirm workshop speakers and mentors",
+            "due": "T-20d",
+            "priority": "high"
+          },
+          {
+            "task": "Procure prizes, trophies, and certificates",
+            "due": "T-15d",
+            "priority": "medium"
+          },
+          {
+            "task": "Design and print banners, standees, and ID badges",
+            "due": "T-12d",
+            "priority": "medium"
+          },
+          {
+            "task": "Recruit and brief student volunteers for event day",
+            "due": "T-10d",
+            "priority": "medium"
+          },
+          {
+            "task": "Test AV equipment, projectors, and lab computers",
+            "due": "T-5d",
+            "priority": "high"
+          },
+          {
+            "task": "Send final schedule and reminders to registered participants",
+            "due": "T-3d",
+            "priority": "medium"
+          },
+          {
+            "task": "Conduct final venue walk-through and setup stage",
+            "due": "T-1d",
+            "priority": "high"
+          }
+        ],
+        "risks": [
+          {
+            "section": "checklist",
+            "severity": "high",
+            "issue": "Missing a task to obtain necessary permissions, licenses, or college management approvals for hosting the tech fest.",
+            "suggestion": "Add a high priority task 'Secure institutional approvals and administrative permissions' at T-28d.",
+            "blocking": true
+          },
+          {
+            "section": "schedule",
+            "severity": "medium",
+            "issue": "Back-to-back scheduling of three distinct technical workshops from 11:00 to 15:00 with no buffer time for speaker transitions or Q&A overflow.",
+            "suggestion": "Add 10-minute buffer gaps between workshops or reduce workshop durations slightly to prevent schedule cascading delays.",
+            "blocking": false
+          },
+          {
+            "section": "budget",
+            "severity": "medium",
+            "issue": "Food and refreshments budget of INR 16000 for 200 guests equates to only INR 80 per person, which is unrealistic for quality lunch and refreshments in Chennai.",
+            "suggestion": "Increase the food budget line or adjust guest count expectations by reallocating funds from less critical categories.",
+            "blocking": false
+          }
+        ],
+        "checks": [
+          {
+            "check": "graph",
+            "label": "Task graph has no cycles",
+            "passed": true,
+            "issues": []
+          },
+          {
+            "check": "budget",
+            "label": "Budget stays within total",
+            "passed": true,
+            "issues": []
+          },
+          {
+            "check": "schedule",
+            "label": "Schedule has no clashes",
+            "passed": true,
+            "issues": []
+          },
+          {
+            "check": "perGuest",
+            "label": "Per-guest costs are plausible",
+            "passed": true,
+            "issues": []
+          },
+          {
+            "check": "checklist",
+            "label": "Checklist covers essentials",
+            "passed": true,
+            "issues": []
+          }
+        ],
+        "audit": [
+          {
+            "round": 0,
+            "section": "checklist",
+            "source": "validator",
+            "code": "checklist.missing_essential",
+            "issue": "Checklist has no task for permissions / approvals.",
+            "status": "fixed",
+            "fix": "Added high priority task 'Secure institutional approvals and administrative permissions' at T-28d as requested."
+          },
+          {
+            "round": 0,
+            "section": "checklist",
+            "source": "ai_review",
+            "code": "ai.high",
+            "issue": "Missing a task to obtain necessary permissions, licenses, or college management approvals for hosting the tech fest.",
+            "status": "fixed",
+            "fix": "Added high priority task 'Secure institutional approvals and administrative permissions' at T-28d as requested."
+          }
+        ],
+        "verified": true,
+        "rounds": 1,
+        "model": "gemini-3.5-flash + gemini-3.5-flash-lite",
+        "generatedAt": "2026-12-09T04:33:15.203Z",
+        "durationMs": 27473
+      },
+      "message": "Plan verified ✓ ₹50,000 allocated, 2 issue(s) caught and fixed in 1 revision round(s)",
+      "seq": 15,
+      "t": 27473
+    }
+  ]
+}

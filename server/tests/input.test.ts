@@ -24,14 +24,11 @@ describe('event input schema', () => {
     expect(fieldErrors({ ...valid, eventType: '   ' }).eventType).toBeDefined();
   });
 
-  it('rejects negative budgets, out-of-range guest counts and past dates', () => {
+  it('rejects negative budgets, bad guest counts, past dates, long text, bad times, unknown fields', () => {
     expect(fieldErrors({ ...valid, budget: -100 }).budget).toBeDefined();
     expect(fieldErrors({ ...valid, guests: 0 }).guests).toBeDefined();
     expect(fieldErrors({ ...valid, guests: 5001 }).guests).toBeDefined();
     expect(fieldErrors({ ...valid, date: '2026-12-08' }).date?.[0]).toMatch(/today or later/);
-  });
-
-  it('enforces length limits, time order and unknown-field rejection', () => {
     expect(fieldErrors({ ...valid, eventType: 'x'.repeat(81) }).eventType).toBeDefined();
     expect(fieldErrors({ ...valid, notes: 'y'.repeat(301) }).notes).toBeDefined();
     expect(fieldErrors({ ...valid, startTime: '18:00', endTime: '09:00' }).endTime).toBeDefined();

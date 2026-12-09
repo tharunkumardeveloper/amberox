@@ -37,6 +37,11 @@
 | **Schema twice.** | JSON Schema in the Gemini request (`responseJsonSchema`), zod validation after; one retry with the exact error; then a friendly message. |
 | **No database for the graph.** | The graph lives in memory during a run and is stored inside the Firestore plan document when the user saves. |
 | **App works fully without sign-in.** | Firebase is lazy-loaded only when the user clicks Sign in / Save / My plans. |
+| **Chat-first intake, but the model only proposes.** | People describe events in sentences ("next Friday, 200 people, 50k"). A Groq concierge (~1 s per reply) extracts fields; the server re-validates every field with the same zod schema as the form (`sanitizeBrief`), so the chat can never put an invalid or injected value into the brief. The brief card stays editable. |
+| **Groq as the last link of the model chain.** | Gemini Flash → Flash-Lite → 3.1 Flash-Lite → Groq gpt-oss-120b → gpt-oss-20b. Every switch is announced on the timeline; if all are rate-limited the trio waits once (the provider's own retry delay) and says so. |
+| **Recorded real run for demos.** | "Watch a recorded run" replays an unedited live run (`server/src/fixtures/example-run.json`) with its original pacing. Judges always see the full loop, at 0 AI quota. |
+| **Code safety net for the budget.** | If Workhorse is still over budget after 2 rounds (seen with small models), code trims reserve lines, then scales proportionally, and logs it in the audit trail. A plan never ships overspent. |
+| **One screen on desktop, tab bar on mobile.** | No page scroll at 1440×900: chat on the left, a stage on the right that switches idle → live → plan. On phones a Chat / Live / Plan tab bar switches automatically as the run progresses. |
 
 ## 3. Tech stack and why
 
@@ -47,6 +52,7 @@
 | Charts | Hand-written SVG | A donut and bars do not justify a chart library; keeps the bundle small. |
 | Backend | Node 22 + Express 5 + TypeScript | Small, well-known, easy SSE; deploys on Render free tier. |
 | AI | Gemini (`@google/genai`), `gemini-3.5-flash` + `gemini-3.5-flash-lite` | Google service required by the brief; `gemini-2.5-flash` is closed to new keys, so the current Flash is used (configurable). |
+| Chat + fallback | Groq `openai/gpt-oss-120b` / `20b` (OpenAI-compatible API via `fetch`, `json_schema` output) | ~1 s replies make the concierge feel like a chat; separate quota backs up Gemini. No SDK needed. |
 | Validation | zod 4 | One schema for runtime validation, TypeScript types and the JSON Schema sent to Gemini. |
 | Auth + storage | Firebase Authentication (Google) + Cloud Firestore | Free, no backend code for saving, security enforced by rules. |
 | Security | helmet, cors, express-rate-limit | Standard, minimal hardening. |
@@ -62,20 +68,24 @@ amberox/
 ├─ client/                       # React SPA → Vercel (Root Directory = client)
 │  ├─ public/                    # favicon + emblem
 │  ├─ src/
-│  │  ├─ components/             # UI (EventForm, AgentTrio, AgentTimeline, TaskGraph, GraphReplay,
-│  │  │                          #     PlanView, ScheduleTab, BudgetTab, ChecklistTab, AuditTrail…)
-│  │  ├─ hooks/                  # usePlanRun (SSE run state), useReplay, useAuth, usePrefersReducedMotion
-│  │  ├─ lib/                    # api, sse parser, graph builder, ics, planText, firebase, plans, format
+│  │  ├─ components/             # ConversationPanel, BriefCard, AgentMessages, LiveStage, GraphStage,
+│  │  │                          # TaskGraph, GraphReplay, AgentTrio, TrioLoop, MobileChrome, PlanView,
+│  │  │                          # ScheduleTab, BudgetTab, ChecklistTab, AuditTrail, RisksPanel…
+│  │  ├─ hooks/                  # usePlanRun (SSE run state), useConcierge (chat), useReplay,
+│  │  │                          # useMediaQuery, useCountUp, useAuth, usePrefersReducedMotion
+│  │  ├─ lib/                    # api, sse parser, graph builder, brief, ics, planText, firebase, plans
 │  │  └─ types.ts                # mirror of the server contract
 │  └─ vercel.json                # SPA rewrite + security headers
 ├─ server/                       # Express API → Render
 │  ├─ src/
-│  │  ├─ agents/                 # mastermind, workhorse, devilsAdvocate, orchestrator (the loop)
+│  │  ├─ agents/                 # mastermind, workhorse, devilsAdvocate, orchestrator (the loop), concierge
 │  │  ├─ prompts/                # one system prompt per agent + user-turn builders
 │  │  ├─ validators/             # graph, budget, schedule, perGuest, checklist (+ index)
-│  │  ├─ schemas/                # zod: event input, agent outputs
-│  │  ├─ routes/                 # plan (SSE), email (n8n)
-│  │  ├─ lib/                    # llm (Gemini + fallback), agentJson (parse + retry), sse, cache, time
+│  │  ├─ schemas/                # zod: event input, intake (chat), agent outputs
+│  │  ├─ routes/                 # plan (SSE + recorded example), intake (chat), email (n8n)
+│  │  ├─ fixtures/               # example-run.json: a recorded real run (14 KB)
+│  │  ├─ lib/                    # llm (Gemini + Groq + fallback), agentJson (parse + retry), sse,
+│  │  │                          # cache, recordedRun, time, format
 │  │  ├─ app.ts / config.ts / index.ts / types.ts
 │  └─ tests/                     # 15 Vitest tests
 ├─ n8n/send-plan.json            # optional workflow export
@@ -85,15 +95,22 @@ amberox/
 
 ## 5. Feature-by-feature notes
 
-1. **Event form** (`client/src/components/EventForm.tsx`): event type (≤ 80), date (≥ today),
-   budget (INR > 0), guests (1–5000); optional city, start/end time, notes (≤ 300). Client-side
-   checks mirror the server zod schema (`server/src/schemas/input.ts`); server field errors are
-   mapped back onto the inputs. "Try an example" preloads a college tech fest (200 guests, ₹50,000).
+1. **Chat concierge + brief card** (`ConversationPanel.tsx`, `BriefCard.tsx`, `useConcierge.ts`,
+   `server/src/agents/concierge.ts`): the user describes the event in their own words; each turn
+   goes to `POST /api/intake`, Groq returns a reply, proposed field updates and up to 3 quick-reply
+   chips; the server keeps only fields that pass the event schema and reports what is missing. The
+   brief card shows event type (≤ 80), date (≥ today), budget (INR > 0), guests (1–5000) and
+   optional city, times and notes (≤ 300); fields changed by the chat flash, a ring counts the 4
+   required fields, and every field stays directly editable. "Watch a recorded run" replays a
+   real run of a college tech fest (200 guests, ₹50,000) with 0 AI calls.
 2. **Agent trio** (`server/src/agents/*`): see section 6.
-3. **Live agent stream** (`AgentTrio`, `AgentTimeline`, `TaskGraph`, `GraphReplay`): every SSE
-   event becomes a timeline row (`role="log"`, `aria-live="polite"`); agent cards pulse while
-   thinking; the React Flow graph grows as Mastermind's steps, Workhorse's drafts, Devil's
-   Advocate's reviews and the fixes arrive; after the run the scrubber replays the growth.
+3. **Live agent stream** (`AgentMessages`, `AgentTrio`, `LiveStage`, `GraphStage`, `TaskGraph`,
+   `GraphReplay`): SSE events appear as agent messages in the chat (`role="log"`,
+   `aria-live="polite"`) with ✕ Rejected / ✓ Approved stamps and typing dots; the trio strip shows
+   each agent's state; the React Flow graph grows as Mastermind's steps, Workhorse's drafts, Devil's
+   Advocate's reviews and the fixes arrive. A "Final plan" node waits from the first event, so the
+   graph is connected at every moment (tested at every replay position); long chains snake across
+   rows so wrap edges drop straight down. After the run the scrubber replays the growth.
 4. **Final plan** (`PlanView` + tabs): Schedule (day timeline + table), Budget (meter, SVG donut,
    table with per-guest cost), Checklist (grouped by due window, tickable, persisted locally),
    Audit trail (caught → fixed, by validator or AI review). "Verified ✓" only when all 5
@@ -132,6 +149,15 @@ Browser ──POST /api/plan (zod-validated)──► Express
    verified = all checks pass   section (parallel) → back to review
 ```
 
+**Concierge (before the run):** `POST /api/intake {messages ≤ 16, brief}` → zod → Groq
+(`tier: 'chat'`, falls back to Gemini) → `{reply, updates, suggestions}` → `sanitizeBrief`
+(field-by-field zod) → `{reply, brief, missing, ready, suggestions, changed}`.
+
+**Model chain:** every call names a tier (`reasoning`, `fast`, `chat`); the client tries that
+tier's model, then the fallback chain, on 429/unavailable, then waits once. `GET
+/api/plan/example` replays the recorded fixture through the same SSE format, so the UI cannot tell
+the difference except for the `recorded: true` flag it labels.
+
 Every step emits a typed `StreamEvent` (`server/src/types.ts`): `run_started`,
 `agent_thinking`, `graph_created`, `step_started`, `step_completed`, `review_completed`,
 `revision_started`, `revision_completed`, `run_completed` / `run_failed`. The client keeps the
@@ -155,7 +181,10 @@ injection (delimiters stripped, data block, DATA rule, schema, code validators) 
 (assumption stated) · event in 1–2 days (no task due in the past) · invalid model JSON (retry
 once, friendly error) · Gemini 429 (fallback model, visible wait) · client disconnect (run
 aborted, no wasted calls) · identical request (15-minute cache replay) · n8n down (graceful
-error) · Firebase not configured (save UI disabled, app still works). Details and results:
+error) · Firebase not configured (save UI disabled, app still works) · all Gemini models
+rate-limited (Groq fallback, then one visible wait; quota errors offer the recorded run) · budget
+still over after 2 rounds (code safety net) · chat sets a past date or 99,999 guests (field
+dropped, user told) · chat injection (refused, brief unchanged). Details and results:
 `PROMPTS.md` §4–5.
 
 ## 9. Run locally
@@ -165,10 +194,10 @@ Prerequisites: Node ≥ 20.19 (22 LTS recommended), a Gemini API key from Google
 ```bash
 # 1. API
 cd server
-cp .env.example .env        # set GEMINI_API_KEY
+cp .env.example .env        # set GEMINI_API_KEY (+ optional GROQ_API_KEY)
 npm install
 npm run dev                 # http://localhost:8080  (GET /health)
-npm test                    # 15 tests
+npm test                    # 15 tests (client: 13 more)
 npm run lint
 
 # 2. Web app (new terminal)
@@ -186,11 +215,13 @@ npm run dev                 # http://localhost:5173
 2. Render → New → **Blueprint** → pick the repo (uses `render.yaml`), or New → Web Service with
    Root Directory `server`, Build `npm ci && npm run build`, Start `npm start`, Health check
    path `/health`, Node 22.
-3. Environment: `GEMINI_API_KEY`, `FRONTEND_URL` (your Vercel URL, e.g.
-   `https://amberox.vercel.app`), optional `N8N_WEBHOOK_URL`, `N8N_SECRET`.
+3. Environment: `GEMINI_API_KEY`, `GROQ_API_KEY` (optional but recommended: fast chat +
+   fallback), `FRONTEND_URL` (your Vercel URL, e.g. `https://amberox.vercel.app`), optional
+   `N8N_WEBHOOK_URL`, `N8N_SECRET`.
 4. Deploy and open `https://<service>.onrender.com/health` → `{"status":"ok"}`.
-5. Optional: point an uptime pinger (e.g. UptimeRobot) at `/health` every 10 minutes so the free
-   instance stays warm.
+5. Optional: point an uptime pinger (e.g. cron-job.org or UptimeRobot) at `/health` every 10
+   minutes so the free instance stays warm.
+6. Recommended: in Google Cloud console restrict the Gemini key to the Generative Language API.
 
 **Web app on Vercel**
 
@@ -218,7 +249,9 @@ activate, and set `N8N_WEBHOOK_URL` (production webhook URL) and `N8N_SECRET` on
 - An event happens on a single day; multi-day events are planned as their main day.
 - Default event window is 06:00–23:59 when no start/end time is given.
 - Per-guest plausibility ranges (food ₹40–₹3,000, venue ≤ ₹2,500) are sensible defaults for India.
-- The free Gemini tier (5 requests/min per model) is enough for a demo; a run uses about 5–7 calls.
+- The free Gemini tier (5 requests/min per model) is enough for a demo; a run uses about 5–7 calls,
+  the concierge uses Groq (1 call per message), and the recorded run uses none.
+- The concierge replies in English even when the user writes in another language.
 
 ## 12. Future improvements
 

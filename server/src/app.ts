@@ -5,7 +5,9 @@ import helmet from 'helmet';
 import type { AppConfig } from './config.js';
 import type { LlmClient } from './lib/llm.js';
 import { todayIso } from './lib/time.js';
+import { EXAMPLE_INPUT } from './lib/recordedRun.js';
 import { createEmailRouter } from './routes/email.js';
+import { createIntakeRouter } from './routes/intake.js';
 import { createPlanRouter } from './routes/plan.js';
 
 export interface AppDeps {
@@ -50,13 +52,14 @@ export function createApp({ config, llm, today = todayIso, replayDelayMs, fetchI
 
   const emailEnabled = Boolean(config.n8nWebhookUrl && config.n8nSecret);
   app.get('/api/config', (_req, res) => {
-    res.json({ emailEnabled, model: llm.model });
+    res.json({ emailEnabled, chatEnabled: true, model: llm.model, exampleInput: EXAMPLE_INPUT });
   });
 
   app.use(
     '/api',
     createEmailRouter({ webhookUrl: config.n8nWebhookUrl, secret: config.n8nSecret, fetchImpl }),
   );
+  app.use('/api', createIntakeRouter({ llm, today }));
   app.use('/api', express.json({ limit: '8kb' }), createPlanRouter({ llm, today, replayDelayMs }));
 
   app.use((_req, res) => {
