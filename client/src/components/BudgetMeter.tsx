@@ -5,6 +5,11 @@
  */
 import { formatINR } from '../lib/format';
 
+function meterStatus(over: number, reserve: number): string {
+  if (over > 0) return `${formatINR(over)} over budget`;
+  return reserve > 0 ? `${formatINR(reserve)} unallocated reserve` : 'fully allocated';
+}
+
 /** Horizontal meter of allocated budget against the total. */
 export function BudgetMeter({ allocated, total }: { allocated: number; total: number }) {
   const over = allocated - total;
@@ -12,12 +17,7 @@ export function BudgetMeter({ allocated, total }: { allocated: number; total: nu
   const fillPct = (Math.min(allocated, total) / scale) * 100;
   const overPct = over > 0 ? (over / scale) * 100 : 0;
   const reserve = total - allocated;
-  const status =
-    over > 0
-      ? `${formatINR(over)} over budget`
-      : reserve > 0
-        ? `${formatINR(reserve)} unallocated reserve`
-        : 'fully allocated';
+  const status = meterStatus(over, reserve);
   const label = `${formatINR(allocated)} of ${formatINR(total)} · ${status}`;
 
   return (

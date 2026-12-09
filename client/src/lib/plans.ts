@@ -1,3 +1,4 @@
+import { randomId } from './id';
 import type { PlanResult } from '../types';
 
 /**
@@ -42,10 +43,7 @@ function write(storage: Storage, plans: StoredPlan[]) {
   storage.setItem(PLANS_KEY, JSON.stringify(plans.slice(0, MAX_SAVED_PLANS)));
 }
 
-const newId = () =>
-  typeof crypto !== 'undefined' && 'randomUUID' in crypto
-    ? crypto.randomUUID()
-    : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+const newId = randomId;
 
 /** Saves a plan (newest first) and returns its id. */
 export async function savePlan(plan: PlanResult, storage: Storage = localStorage): Promise<string> {

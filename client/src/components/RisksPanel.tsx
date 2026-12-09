@@ -12,6 +12,8 @@ const SEVERITY: Record<Priority, string> = {
 };
 
 /** Softer risks found by Devil's Advocate's AI review, with mitigations. */
+const SEVERITY_MARK: Record<string, string> = { high: '▲ ', medium: '◆ ', low: '• ' };
+
 export function RisksPanel({ risks }: { risks: Risk[] }) {
   if (risks.length === 0) {
     return <p className="text-sm text-stone-400">No additional risks were flagged.</p>;
@@ -24,9 +26,7 @@ export function RisksPanel({ risks }: { risks: Risk[] }) {
             <span
               className={`rounded-full border px-2 py-0.5 font-medium capitalize ${SEVERITY[risk.severity]}`}
             >
-              <span aria-hidden="true">
-                {risk.severity === 'high' ? '▲ ' : risk.severity === 'medium' ? '◆ ' : '• '}
-              </span>
+              <span aria-hidden="true">{SEVERITY_MARK[risk.severity]}</span>
               {risk.severity} risk
             </span>
             <span className="capitalize text-stone-400">{risk.section}</span>

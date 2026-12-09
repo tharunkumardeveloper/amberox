@@ -39,19 +39,21 @@ export async function emailResult(email: string, result: PlanResult | null): Pro
   }
 }
 
-/** All app state and the actions the layouts wire to buttons. */
-export function useAppController() {
-  const run = usePlanRun();
-  const concierge = useConcierge();
-  const [form, setForm] = useState<FormValues>(EMPTY_FORM);
-  const [config, setConfig] = useState<ApiConfig | null>(null);
-  const [previous, setPrevious] = useState<PlanResult | undefined>();
+type Concierge = ReturnType<typeof useConcierge>;
+type Run = ReturnType<typeof usePlanRun>;
+
+interface Runners {
+  run: Run;
+  concierge: Concierge;
+  form: FormValues;
+  setForm: (form: FormValues) => void;
+  setPrevious: (plan: PlanResult | undefined) => void;
+  config: ApiConfig | null;
+}
+
+/** Starting a live run or the recorded one; the finished run folds into one chat line. */
+function makeRunners({ run, concierge, form, setForm, setPrevious, config }: Runners) {
   const { state } = run;
-
-  useEffect(() => {
-    fetchConfig().then(setConfig, () => setConfig(null));
-  }, []);
-
   const runLive = (input: EventInput, before?: PlanResult) => {
     concierge.addRun(state.runId + 1, summarizeRun(state));
     setPrevious(before);
@@ -65,28 +67,36 @@ export function useAppController() {
     if (config?.exampleInput && untouched) setForm(inputToForm(config.exampleInput));
     void run.startExample(config?.exampleInput ?? null);
   };
+  const retry = () => {
+    if (state.recorded) runRecorded();
+    else if (state.input) runLive(state.input);
+  };
+  return { runLive, runRecorded, retry };
+}
 
+/** All app state and the actions the layouts wire to buttons. */
+export function useAppController() {
+  const run = usePlanRun();
+  const concierge = useConcierge();
+  const [form, setForm] = useState<FormValues>(EMPTY_FORM);
+  const [config, setConfig] = useState<ApiConfig | null>(null);
+  const [previous, setPrevious] = useState<PlanResult | undefined>();
+  const { state } = run;
+  useEffect(() => {
+    fetchConfig().then(setConfig, () => setConfig(null));
+  }, []);
+  const runners = makeRunners({ run, concierge, form, setForm, setPrevious, config });
   return {
-    state,
-    concierge,
-    config,
-    form,
-    setForm,
-    previous,
+    ...{ state, concierge, config, form, setForm, previous, run, setPrevious, ...runners },
     validation: validateForm(form),
     chatEnabled: config ? config.chatEnabled === true : true,
-    runLive,
-    runRecorded,
     /** "Run it live instead": same brief as the recorded run, through the real agents. */
     runRecordedLive: () => {
       const input = state.result?.input ?? state.input ?? config?.exampleInput;
-      if (input) runLive(input);
+      if (input) runners.runLive(input);
     },
     /** What-if: re-plan with new numbers and remember the old plan for the diff. */
-    replanWith: (input: EventInput) => runLive(input, state.result ?? undefined),
-    retry: () => (state.recorded ? runRecorded() : state.input ? runLive(state.input) : undefined),
-    run,
-    setPrevious,
+    replanWith: (input: EventInput) => runners.runLive(input, state.result ?? undefined),
     /** An edit in the organiser's own words: keep the old plan for the diff, then apply. */
     applyEdit: (patch: Partial<PlanResult>) => {
       setPrevious(state.result ?? undefined);
@@ -97,34 +107,37 @@ export function useAppController() {
 
 export type AppController = ReturnType<typeof useAppController>;
 
-/** Chat-driven actions: send a message, apply the brief, re-plan, start over. */
-export function useChatActions(app: AppController) {
-  const { concierge, state, form, setForm, run } = app;
+/** Talking to the concierge: send a message, re-plan from the brief. */
+function chatActions(app: AppController) {
+  const { concierge, state, form, setForm } = app;
   return {
     send: (text: string, clear: () => void) => {
       if (!app.chatEnabled) {
-        concierge.addNote(
-          'The concierge is offline right now. Fill in the brief card directly — the planning trio still works.',
-          'error',
-        );
+        const offline =
+          'The concierge is offline right now. Fill in the brief card directly — the planning trio still works.';
+        concierge.addNote(offline, 'error');
         return;
       }
       clear();
-      void concierge.send(text, {
-        form,
-        planReady: state.status === 'done',
-        apply: (brief) => setForm((current) => mergeDraft(current, brief)),
-      });
+      const apply = (brief: Parameters<typeof mergeDraft>[1]) =>
+        setForm((current) => mergeDraft(current, brief));
+      void concierge.send(text, { form, planReady: state.status === 'done', apply });
     },
     replan: (openBrief: () => void) => {
-      if (app.validation.input) app.runLive(app.validation.input);
-      else {
-        concierge.addNote(
-          'The brief needs a fix before I can re-plan. Open the brief to check it.',
-        );
-        openBrief();
+      if (app.validation.input) {
+        app.runLive(app.validation.input);
+        return;
       }
+      concierge.addNote('The brief needs a fix before I can re-plan. Open the brief to check it.');
+      openBrief();
     },
+  };
+}
+
+/** Moving between runs: start over, cancel, edit the brief, open a saved plan. */
+function navigationActions(app: AppController) {
+  const { concierge, state, setForm, run } = app;
+  return {
     goHome: () => {
       run.reset();
       setForm(EMPTY_FORM);
@@ -147,4 +160,9 @@ export function useChatActions(app: AppController) {
       concierge.addNote(`Opened your saved plan “${plan.input.eventType}”.`);
     },
   };
+}
+
+/** Chat-driven actions: send a message, apply the brief, re-plan, start over. */
+export function useChatActions(app: AppController) {
+  return { ...chatActions(app), ...navigationActions(app) };
 }

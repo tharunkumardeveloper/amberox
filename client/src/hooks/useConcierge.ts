@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { ApiError, intake } from '../lib/api';
 import { formToDraft } from '../lib/brief';
 import type { FormValues } from '../lib/example';
@@ -39,7 +39,10 @@ interface SendContext {
 }
 
 let counter = 0;
-const nextId = () => `t${Date.now().toString(36)}-${(counter += 1)}`;
+const nextId = () => {
+  counter += 1;
+  return `t${Date.now().toString(36)}-${counter}`;
+};
 
 /** The chat so far as the intake API expects it (user/assistant turns, newest last). */
 function toHistory(thread: ThreadItem[]): IntakeMessage[] {
@@ -74,21 +77,43 @@ export function intakeErrorMessage(error: unknown): string {
   return `${(error as Error).message} You can also edit the brief card directly.`;
 }
 
-/**
- * The conversation thread: concierge chat turns (POST /api/intake) plus markers
- * where agent runs appear. The concierge only ever fills the brief; plans are
- * still produced by the agent trio from a validated brief.
- */
-export function useConcierge() {
-  const [thread, setThread] = useState<ThreadItem[]>([]);
-  const [pending, setPending] = useState(false);
-  const [flash, setFlash] = useState<{ fields: BriefField[]; key: number }>({
-    fields: [],
-    key: 0,
-  });
-  const controllerRef = useRef<AbortController | null>(null);
+type Flash = { fields: BriefField[]; key: number };
 
-  const append = useCallback((item: ThreadItem) => setThread((prev) => [...prev, item]), []);
+interface Turn {
+  history: IntakeMessage[];
+  ctx: SendContext;
+  signal: AbortSignal;
+}
+
+interface TurnOutput {
+  append: (item: ThreadItem) => void;
+  addNote: (content: string, tone?: ChatItem['tone']) => void;
+  setFlash: (update: (f: Flash) => Flash) => void;
+}
+
+/** One concierge turn: apply the brief it returns and show its reply, or a friendly error. */
+async function askConcierge({ history, ctx, signal }: Turn, out: TurnOutput) {
+  try {
+    const res = await intake(history, formToDraft(ctx.form), signal);
+    ctx.apply(res.brief, res.changed);
+    if (res.changed.length > 0) out.setFlash((f) => ({ fields: res.changed, key: f.key + 1 }));
+    out.append(replyItem(res, ctx.planReady));
+  } catch (error) {
+    if (!signal.aborted) out.addNote(intakeErrorMessage(error), 'error');
+  }
+}
+
+const userMessage = (content: string): ChatItem => ({
+  ...{ id: nextId(), kind: 'chat', role: 'user' },
+  ...{ content, at: Date.now() },
+});
+
+/** Appending chat items, notes and run markers to the thread. */
+function useThreadWriters(setThread: Dispatch<SetStateAction<ThreadItem[]>>) {
+  const append = useCallback(
+    (item: ThreadItem) => setThread((prev) => [...prev, item]),
+    [setThread],
+  );
 
   const addNote = useCallback(
     (content: string, tone: ChatItem['tone'] = 'note') =>
@@ -97,45 +122,49 @@ export function useConcierge() {
   );
 
   /** Adds a run marker; earlier runs collapse into a one-line summary. */
-  const addRun = useCallback((runId: number, previousSummary: string) => {
-    setThread((prev) => [
-      ...prev.map((item) =>
-        item.kind === 'run' && !item.summary ? { ...item, summary: previousSummary } : item,
-      ),
-      { id: nextId(), kind: 'run', runId, at: Date.now() },
-    ]);
-  }, []);
+  const addRun = useCallback(
+    (runId: number, previousSummary: string) => {
+      setThread((prev) => [
+        ...prev.map((item) =>
+          item.kind === 'run' && !item.summary ? { ...item, summary: previousSummary } : item,
+        ),
+        { id: nextId(), kind: 'run', runId, at: Date.now() },
+      ]);
+    },
+    [setThread],
+  );
+
+  return { append, addNote, addRun };
+}
+
+/**
+ * The conversation thread: concierge chat turns (POST /api/intake) plus markers
+ * where agent runs appear. The concierge only ever fills the brief; plans are
+ * still produced by the agent trio from a validated brief.
+ */
+export function useConcierge() {
+  const [thread, setThread] = useState<ThreadItem[]>([]);
+  const [pending, setPending] = useState(false);
+  const [flash, setFlash] = useState<Flash>({ fields: [], key: 0 });
+  const controllerRef = useRef<AbortController | null>(null);
+
+  const { append, addNote, addRun } = useThreadWriters(setThread);
 
   const send = useCallback(
     async (raw: string, ctx: SendContext) => {
       const content = raw.trim().slice(0, MESSAGE_MAX);
       if (!content) return;
-      const userItem: ChatItem = {
-        id: nextId(),
-        kind: 'chat',
-        role: 'user',
-        content,
-        at: Date.now(),
-      };
-      const history = toHistory([...thread, userItem]);
+      const userItem = userMessage(content);
       append(userItem);
       setPending(true);
       controllerRef.current?.abort();
       const controller = new AbortController();
       controllerRef.current = controller;
-      try {
-        const res = await intake(history, formToDraft(ctx.form), controller.signal);
-        ctx.apply(res.brief, res.changed);
-        if (res.changed.length > 0) setFlash((f) => ({ fields: res.changed, key: f.key + 1 }));
-        append(replyItem(res, ctx.planReady));
-      } catch (error) {
-        if (controller.signal.aborted) return;
-        addNote(intakeErrorMessage(error), 'error');
-      } finally {
-        if (controllerRef.current === controller) {
-          controllerRef.current = null;
-          setPending(false);
-        }
+      const turn = { history: toHistory([...thread, userItem]), ctx, signal: controller.signal };
+      await askConcierge(turn, { append, addNote, setFlash });
+      if (controllerRef.current === controller) {
+        controllerRef.current = null;
+        setPending(false);
       }
     },
     [thread, append, addNote],

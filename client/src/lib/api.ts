@@ -11,10 +11,16 @@ import type {
   EditResult,
 } from '../types';
 
+function withoutTrailingSlash(url: string): string {
+  let end = url.length;
+  while (end > 0 && url[end - 1] === '/') end--;
+  return url.slice(0, end);
+}
+
 /** Base URL of the Amberox API: same origin in production (Vercel /api), localhost:8080 in dev. */
-export const API_URL = (
-  import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? '' : 'http://localhost:8080')
-).replace(/\/+$/, '');
+export const API_URL = withoutTrailingSlash(
+  import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? '' : 'http://localhost:8080'),
+);
 
 /** An API error with optional per-field validation messages. */
 export class ApiError extends Error {
@@ -28,6 +34,13 @@ export class ApiError extends Error {
   }
 }
 
+function statusMessage(status: number): string {
+  if (status === 429) return 'Too many plans in a short time. Please wait a minute and try again.';
+  if (status >= 500)
+    return 'The planning service is having trouble right now. Please try again shortly.';
+  return 'Something about that request was not accepted.';
+}
+
 async function toApiError(response: Response): Promise<ApiError> {
   let body: { error?: string; fieldErrors?: Record<string, string[]> } = {};
   try {
@@ -35,38 +48,43 @@ async function toApiError(response: Response): Promise<ApiError> {
   } catch {
     // Non-JSON error body: fall through to the status-based message.
   }
-  const fallback =
-    response.status === 429
-      ? 'Too many plans in a short time. Please wait a minute and try again.'
-      : response.status >= 500
-        ? 'The planning service is having trouble right now. Please try again shortly.'
-        : 'Something about that request was not accepted.';
-  return new ApiError(body.error ?? fallback, response.status, body.fieldErrors);
+  return new ApiError(
+    body.error ?? statusMessage(response.status),
+    response.status,
+    body.fieldErrors,
+  );
 }
 
 /** Opens an SSE endpoint with fetch and forwards every parsed event until the stream ends. */
 async function streamEvents(
   path: string,
-  init: RequestInit,
+  init: RequestInit & { signal: AbortSignal },
   onEvent: (event: StreamEvent) => void,
-  signal: AbortSignal,
 ): Promise<void> {
-  let response: Response;
+  const response = await openStream(path, init);
+  if (!response.ok || !response.body) throw await toApiError(response);
+  await readEvents(response.body, onEvent);
+}
+
+/** Starts the request; a network failure becomes a friendly ApiError (status 0). */
+async function openStream(path: string, init: RequestInit & { signal: AbortSignal }) {
   try {
-    response = await fetch(`${API_URL}${path}`, {
-      ...init,
-      headers: { ...init.headers, Accept: 'text/event-stream' },
-      signal,
-    });
+    const headers = { ...init.headers, Accept: 'text/event-stream' };
+    return await fetch(`${API_URL}${path}`, { ...init, headers });
   } catch (error) {
-    if (signal.aborted) throw error;
+    if (init.signal.aborted) throw error;
     throw new ApiError(
       'Could not reach the Amberox server. Check your connection and try again.',
       0,
     );
   }
-  if (!response.ok || !response.body) throw await toApiError(response);
+}
 
+/** Parses SSE frames from the body until it ends; a malformed frame is skipped. */
+async function readEvents(
+  body: NonNullable<Response['body']>,
+  onEvent: (event: StreamEvent) => void,
+) {
   const parser = createSseParser(({ data }) => {
     try {
       onEvent(JSON.parse(data) as StreamEvent);
@@ -74,7 +92,7 @@ async function streamEvents(
       // Ignore a malformed frame rather than abort the whole run.
     }
   });
-  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  const reader = body.pipeThrough(new TextDecoderStream()).getReader();
   for (;;) {
     const { value, done } = await reader.read();
     if (done) break;
@@ -99,9 +117,9 @@ export function streamPlan(
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
+      signal,
     },
     onEvent,
-    signal,
   );
 }
 
@@ -110,7 +128,7 @@ export function streamExample(
   onEvent: (event: StreamEvent) => void,
   signal: AbortSignal,
 ): Promise<void> {
-  return streamEvents('/api/plan/example', { method: 'GET' }, onEvent, signal);
+  return streamEvents('/api/plan/example', { method: 'GET', signal }, onEvent);
 }
 
 /** One concierge turn: the chat so far plus the current brief in, a reply and updated brief out. */

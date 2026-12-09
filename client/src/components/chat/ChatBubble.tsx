@@ -108,7 +108,7 @@ export function ChatBubble({
   onReplan,
 }: ChatBubbleProps) {
   if (item.role === 'user') return <UserBubble item={item} />;
-  const tone = item.tone === 'error' ? 'error' : item.tone === 'note' ? 'note' : 'default';
+  const tone = item.tone ?? 'default';
   return (
     <li className="motion-msg-in flex gap-2.5">
       <ConciergeAvatar />

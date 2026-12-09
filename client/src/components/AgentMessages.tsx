@@ -12,24 +12,28 @@ import type { AgentName, StreamEvent } from '../types';
 
 type Tone = 'neutral' | 'muted' | 'reject' | 'fix' | 'attention' | 'notice';
 
+const FIXED_TONE: Partial<Record<StreamEvent['type'], Tone>> = {
+  revision_completed: 'fix',
+  run_failed: 'reject',
+  step_started: 'muted',
+  revision_started: 'muted',
+};
+
 function toneOf(event: StreamEvent): Tone {
-  switch (event.type) {
-    case 'review_completed':
-      return event.passed ? 'fix' : 'reject';
-    case 'revision_completed':
-      return 'fix';
-    case 'run_completed':
-      return event.result.verified ? 'fix' : 'attention';
-    case 'run_failed':
-      return 'reject';
-    case 'agent_thinking':
-      return event.agent === 'system' ? 'notice' : 'muted';
-    case 'step_started':
-    case 'revision_started':
-      return 'muted';
-    default:
-      return 'neutral';
-  }
+  if (event.type === 'review_completed') return event.passed ? 'fix' : 'reject';
+  if (event.type === 'run_completed') return event.result.verified ? 'fix' : 'attention';
+  if (event.type === 'agent_thinking') return event.agent === 'system' ? 'notice' : 'muted';
+  return FIXED_TONE[event.type] ?? 'neutral';
+}
+
+const isMark = (ch: string | undefined) => ch === '✓' || ch === '✕';
+
+/** Removes a leading or trailing ✓/✕ (the tag already shows it). */
+function stripMarks(text: string): string {
+  let out = text.trim();
+  if (isMark(out[0])) out = out.slice(1).trimStart();
+  if (isMark(out[out.length - 1])) out = out.slice(0, -1).trimEnd();
+  return out;
 }
 
 const TAG: Partial<Record<Tone, { text: string; className: string }>> = {
@@ -63,7 +67,7 @@ function cleanMessage(event: StreamEvent): string {
   let text = event.message.startsWith(`${label} `)
     ? event.message.slice(label.length + 1)
     : event.message;
-  if (tagFor(event, toneOf(event))) text = text.replace(/\s*[✓✕]\s*$/, '').replace(/^[✓✕]\s*/, '');
+  if (tagFor(event, toneOf(event))) text = stripMarks(text);
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 

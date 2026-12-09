@@ -8,12 +8,12 @@
 ## Rules enforced by tooling (CI fails on any error)
 | Rule | Limit | Where |
 | --- | --- | --- |
-| Cyclomatic complexity | server ≤ 8 · client ≤ 12 | [server](server/eslint.config.js), [client](client/eslint.config.js) |
-| Cognitive complexity (SonarJS) | server ≤ 10 + full `sonarjs` recommended set | server |
-| Function length | server ≤ 30 lines · client ≤ 80 | both |
-| File length | server ≤ 200 lines | server |
+| Cyclomatic complexity | ≤ 8 (server and client) | [server](server/eslint.config.js), [client](client/eslint.config.js) |
+| Cognitive complexity (SonarJS) | ≤ 10 + full `sonarjs` recommended set | both |
+| Function length | ≤ 30 lines (React components ≤ 80, markup included) | both |
+| File length | ≤ 200 lines | both |
 | Nesting depth · nested callbacks | ≤ 3 · ≤ 3 | both |
-| Parameters | server ≤ 3 · client ≤ 4 (option objects beyond that) | both |
+| Parameters | ≤ 3 (option objects beyond that) | both |
 | TypeScript | `strict` everywhere | `tsconfig*.json` |
 | Formatting · hooks | Prettier (checked in CI), `.editorconfig`; [git hooks](.githooks): secret scan + Prettier + ESLint on staged files, conventional commit messages (`npm run hooks`) | both |
 | Coverage | server ≥ 87%, client logic ≥ 88% | `vitest.config.ts`, `vite.config.ts` |

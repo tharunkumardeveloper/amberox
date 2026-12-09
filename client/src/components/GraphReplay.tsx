@@ -21,37 +21,73 @@ interface GraphReplayProps {
   onSpeed: () => void;
 }
 
-/** Replay controls for the growing task graph. */
-export function GraphReplay({
-  events,
-  position,
-  follow,
+function PlayButton({
   playing,
-  speed,
-  running,
-  onSeek,
+  disabled,
   onPlay,
   onPause,
+}: Pick<GraphReplayProps, 'playing' | 'onPlay' | 'onPause'> & { disabled: boolean }) {
+  return (
+    <button
+      type="button"
+      className="btn-ghost min-h-11 px-3 py-1.5 lg:min-h-9"
+      onClick={playing ? onPause : onPlay}
+      disabled={disabled}
+      aria-label={playing ? 'Pause replay' : 'Replay how the graph grew'}
+    >
+      <span aria-hidden="true">{playing ? '❚❚' : '▶'}</span>
+      <span className="hidden sm:inline">{playing ? 'Pause' : 'Replay'}</span>
+    </button>
+  );
+}
+
+function LiveButton({
+  follow,
+  running,
   onLive,
-  onSpeed,
-}: GraphReplayProps) {
+}: Pick<GraphReplayProps, 'follow' | 'running' | 'onLive'>) {
+  const tone = follow ? 'border border-emerald-400/50 text-emerald-300' : 'btn-ghost';
+  return (
+    <button
+      type="button"
+      className={`btn min-h-11 px-3 py-1.5 lg:min-h-9 ${tone}`}
+      onClick={onLive}
+      aria-pressed={follow}
+    >
+      {running ? <span className="h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true" /> : null}
+      {running ? 'Live' : 'Latest'}
+    </button>
+  );
+}
+
+/** "3/12 · +4.2s · message" under the slider. */
+function Caption({ events, position }: Pick<GraphReplayProps, 'events' | 'position'>) {
+  const current = events[position];
+  const count = events.length ? `${position + 1}/${events.length}` : '0/0';
+  const detail = current
+    ? ` · +${(current.t / 1000).toFixed(1)}s · ${current.message}`
+    : ' · waiting for agents';
+  return (
+    <p className="mt-1.5 truncate text-[11px] text-stone-400" aria-live="off">
+      <span className="tabular-nums text-stone-300">{count}</span>
+      {detail}
+    </p>
+  );
+}
+
+/** Replay controls for the growing task graph. */
+export function GraphReplay(props: GraphReplayProps) {
+  const { events, position, speed, onSeek, onSpeed } = props;
   const sliderId = useId();
   const current = events[position];
   const disabled = events.length < 2;
-
+  const valueText = current
+    ? `Step ${position + 1} of ${events.length}: ${current.message}`
+    : 'No events';
   return (
     <div className="shrink-0 rounded-xl border border-stone-800 bg-stone-950/60 px-2.5 py-2">
       <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          className="btn-ghost min-h-11 px-3 py-1.5 lg:min-h-9"
-          onClick={playing ? onPause : onPlay}
-          disabled={disabled}
-          aria-label={playing ? 'Pause replay' : 'Replay how the graph grew'}
-        >
-          <span aria-hidden="true">{playing ? '❚❚' : '▶'}</span>
-          <span className="hidden sm:inline">{playing ? 'Pause' : 'Replay'}</span>
-        </button>
+        <PlayButton {...props} disabled={disabled} />
         <button
           type="button"
           className="btn-ghost min-h-11 px-3 py-1.5 tabular-nums lg:min-h-9"
@@ -71,31 +107,12 @@ export function GraphReplay({
           value={position}
           onChange={(e) => onSeek(Number(e.target.value))}
           disabled={disabled}
-          aria-valuetext={
-            current ? `Step ${position + 1} of ${events.length}: ${current.message}` : 'No events'
-          }
+          aria-valuetext={valueText}
           className="h-2 min-w-[8rem] flex-1 cursor-pointer accent-amber-400"
         />
-        <button
-          type="button"
-          className={`btn min-h-11 px-3 py-1.5 lg:min-h-9 ${follow ? 'border border-emerald-400/50 text-emerald-300' : 'btn-ghost'}`}
-          onClick={onLive}
-          aria-pressed={follow}
-        >
-          {running ? (
-            <span className="h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true" />
-          ) : null}
-          {running ? 'Live' : 'Latest'}
-        </button>
+        <LiveButton {...props} />
       </div>
-      <p className="mt-1.5 truncate text-[11px] text-stone-400" aria-live="off">
-        <span className="tabular-nums text-stone-300">
-          {events.length ? `${position + 1}/${events.length}` : '0/0'}
-        </span>
-        {current
-          ? ` · +${(current.t / 1000).toFixed(1)}s · ${current.message}`
-          : ' · waiting for agents'}
-      </p>
+      <Caption events={events} position={position} />
     </div>
   );
 }

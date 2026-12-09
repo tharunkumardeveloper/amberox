@@ -39,37 +39,57 @@ interface CardProps {
   compact: boolean;
 }
 
-function AgentCard({ agent, status, actions, latest, started, compact }: CardProps) {
+const SIZE = {
+  compact: {
+    card: 'flex-col gap-1 px-1 py-2 text-center',
+    icon: 'h-9 w-9',
+    name: 'text-[12px] leading-tight',
+    status: '',
+  },
+  full: { card: 'gap-3 p-2.5', icon: 'h-11 w-11', name: 'text-sm', status: 'truncate' },
+};
+
+/** "Working · 3 actions" once the run started, else the agent's role. */
+function CardStatus({
+  agent,
+  status,
+  actions,
+  started,
+}: Pick<CardProps, 'agent' | 'status' | 'actions' | 'started'>) {
+  if (!started)
+    return (
+      <span className={`font-semibold ${AGENT_STYLE[agent].text}`}>{AGENT_STYLE[agent].role}</span>
+    );
+  return (
+    <span className={STATUS[status].className}>
+      {STATUS[status].text}
+      <span className="text-stone-400"> · {actions}</span>
+      <span className="sr-only"> actions</span>
+    </span>
+  );
+}
+
+function AgentCard(props: CardProps) {
+  const { agent, status, latest, started, compact } = props;
   const style = AGENT_STYLE[agent];
+  const size = compact ? SIZE.compact : SIZE.full;
   const working = status === 'working';
   const line = started ? latest : JOB[agent];
+  const border = working ? style.border + ' shadow-lg shadow-black/30' : 'border-stone-800';
+  const pulse = working ? 'motion-safe:animate-pulse-ring' : '';
   return (
     <li
-      className={`flex min-w-0 items-center rounded-xl border bg-stone-900/70 transition-colors ${
-        compact ? 'flex-col gap-1 px-1 py-2 text-center' : 'gap-3 p-2.5'
-      } ${working ? `${style.border} shadow-lg shadow-black/30` : 'border-stone-800'}`}
+      className={`flex min-w-0 items-center rounded-xl border bg-stone-900/70 transition-colors ${size.card} ${border}`}
     >
       <span
-        className={`grid shrink-0 place-items-center rounded-full ${style.text} ${working ? 'motion-safe:animate-pulse-ring' : ''} ${compact ? 'h-9 w-9' : 'h-11 w-11'}`}
+        className={`grid shrink-0 place-items-center rounded-full ${style.text} ${pulse} ${size.icon}`}
       >
-        <AgentIcon agent={agent} className={`${compact ? 'h-9 w-9' : 'h-11 w-11'} drop-shadow`} />
+        <AgentIcon agent={agent} className={`${size.icon} drop-shadow`} />
       </span>
       <div className="min-w-0 flex-1">
-        <p
-          className={`font-semibold text-stone-100 ${compact ? 'text-[12px] leading-tight' : 'text-sm'}`}
-        >
-          {AGENT_LABEL[agent]}
-        </p>
-        <p className={`text-[11px] leading-snug ${compact ? '' : 'truncate'}`}>
-          {started ? (
-            <span className={STATUS[status].className}>
-              {STATUS[status].text}
-              <span className="text-stone-400"> · {actions}</span>
-              <span className="sr-only"> actions</span>
-            </span>
-          ) : (
-            <span className={`font-semibold ${style.text}`}>{style.role}</span>
-          )}
+        <p className={`font-semibold text-stone-100 ${size.name}`}>{AGENT_LABEL[agent]}</p>
+        <p className={`text-[11px] leading-snug ${size.status}`}>
+          <CardStatus {...props} />
         </p>
         {compact ? null : (
           <p className="truncate text-[11px] text-stone-400" title={line}>

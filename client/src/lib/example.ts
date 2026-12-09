@@ -77,8 +77,10 @@ const CHECKS: Partial<Record<keyof FormValues, FieldCheck>> = {
       ? `Keep it under ${LIMITS.eventTypeMax} characters.`
       : undefined;
   },
-  date: ({ date }, today) =>
-    !date ? 'Pick the event date.' : date < today ? 'The date must be today or later.' : undefined,
+  date: ({ date }, today) => {
+    if (!date) return 'Pick the event date.';
+    return date < today ? 'The date must be today or later.' : undefined;
+  },
   budget: checkBudget,
   guests: checkGuests,
   city: ({ city }) =>

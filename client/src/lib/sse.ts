@@ -4,6 +4,26 @@ export interface SseFrame {
   data: string;
 }
 
+/** Splits "field: value" (a missing colon means the whole line is the field). */
+function splitLine(line: string): [string, string] {
+  const colon = line.indexOf(':');
+  if (colon === -1) return [line, ''];
+  const value = line.slice(colon + 1);
+  return [line.slice(0, colon), value.startsWith(' ') ? value.slice(1) : value];
+}
+
+/** One frame's event name and joined data lines; null when it carries no data. */
+function parseFrame(raw: string): SseFrame | null {
+  let event = 'message';
+  const data: string[] = [];
+  for (const line of raw.split('\n').filter((l) => l && !l.startsWith(':'))) {
+    const [field, value] = splitLine(line);
+    if (field === 'event') event = value;
+    else if (field === 'data') data.push(value);
+  }
+  return data.length > 0 ? { event, data: data.join('\n') } : null;
+}
+
 /**
  * Incremental Server-Sent Events parser. Network chunks can split a frame
  * anywhere, so text is buffered until a blank line ends the frame. Comment
@@ -13,17 +33,8 @@ export function createSseParser(onFrame: (frame: SseFrame) => void) {
   let buffer = '';
 
   const flushFrame = (raw: string) => {
-    let event = 'message';
-    const data: string[] = [];
-    for (const line of raw.split('\n')) {
-      if (!line || line.startsWith(':')) continue;
-      const colon = line.indexOf(':');
-      const field = colon === -1 ? line : line.slice(0, colon);
-      const value = colon === -1 ? '' : line.slice(colon + 1).replace(/^ /, '');
-      if (field === 'event') event = value;
-      else if (field === 'data') data.push(value);
-    }
-    if (data.length > 0) onFrame({ event, data: data.join('\n') });
+    const frame = parseFrame(raw);
+    if (frame) onFrame(frame);
   };
 
   return {

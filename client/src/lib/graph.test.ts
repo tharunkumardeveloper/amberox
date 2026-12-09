@@ -115,43 +115,47 @@ const twoRounds: StreamEvent[] = [
   ev({ type: 'run_completed', result: PLAN }),
 ];
 
-/** Asserts the graph has no dangling nodes and every node lies on a brief → final path. */
-function expectConnected(graph: GraphState, label: string) {
+/** Every edge joins two existing nodes. */
+function expectEdgesResolve(graph: GraphState, label: string) {
   const ids = new Set(graph.nodes.map((n) => n.id));
   for (const edge of graph.edges) {
     expect(ids.has(edge.source), `${label}: edge source ${edge.source}`).toBe(true);
     expect(ids.has(edge.target), `${label}: edge target ${edge.target}`).toBe(true);
   }
-  for (const node of graph.nodes) {
-    if (node.id !== 'brief') {
-      expect(
-        graph.edges.some((e) => e.target === node.id),
-        `${label}: ${node.id} has no incoming edge`,
-      ).toBe(true);
-    }
-    if (node.id !== 'final') {
-      expect(
-        graph.edges.some((e) => e.source === node.id),
-        `${label}: ${node.id} has no outgoing edge`,
-      ).toBe(true);
-    }
+}
+
+/** Every node but the brief has an incoming edge; every node but the final plan an outgoing one. */
+function expectNoDangling(graph: GraphState, label: string) {
+  const targets = new Set(graph.edges.map((e) => e.target));
+  const sources = new Set(graph.edges.map((e) => e.source));
+  for (const { id } of graph.nodes) {
+    expect(id === 'brief' || targets.has(id), `${label}: ${id} has no incoming edge`).toBe(true);
+    expect(id === 'final' || sources.has(id), `${label}: ${id} has no outgoing edge`).toBe(true);
   }
-  // Every node is reachable from the brief.
+}
+
+/** Breadth-first walk along edges from the brief. */
+function reachableFromBrief(graph: GraphState): Set<string> {
   const seen = new Set(['brief']);
   const queue = ['brief'];
   while (queue.length) {
     const id = queue.shift()!;
-    for (const e of graph.edges) {
-      if (e.source === id && !seen.has(e.target)) {
-        seen.add(e.target);
-        queue.push(e.target);
-      }
-    }
+    const next = graph.edges.filter((e) => e.source === id && !seen.has(e.target));
+    next.forEach((e) => {
+      seen.add(e.target);
+      queue.push(e.target);
+    });
   }
-  expect(
-    [...ids].filter((id) => !seen.has(id)),
-    `${label}: unreachable`,
-  ).toEqual([]);
+  return seen;
+}
+
+/** Asserts the graph has no dangling nodes and every node lies on a brief → final path. */
+function expectConnected(graph: GraphState, label: string) {
+  expectEdgesResolve(graph, label);
+  expectNoDangling(graph, label);
+  const seen = reachableFromBrief(graph);
+  const unreachable = graph.nodes.map((n) => n.id).filter((id) => !seen.has(id));
+  expect(unreachable, `${label}: unreachable`).toEqual([]);
   // Edges always point to a later column (left-to-right layout, no back-edges).
   const x = new Map(graph.nodes.map((n) => [n.id, n.x]));
   for (const e of graph.edges) {

@@ -25,7 +25,10 @@ export function DonutChart({ slices, centerLabel }: { slices: DonutSlice[]; cent
         viewBox="0 0 160 160"
         className="h-44 w-44 shrink-0 -rotate-90"
         role="img"
-        aria-label={`Budget split: ${data.map((s) => `${s.label} ${Math.round((s.value / total) * 100)}%`).join(', ')}`}
+        aria-label={
+          'Budget split: ' +
+          data.map((s) => `${s.label} ${Math.round((s.value / total) * 100)}%`).join(', ')
+        }
       >
         <title>Budget split by category</title>
         <circle cx="80" cy="80" r={radius} fill="none" stroke="#292524" strokeWidth="22" />

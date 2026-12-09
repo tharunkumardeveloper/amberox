@@ -12,8 +12,10 @@ const STATUS: Record<AuditEntry['status'], { label: string; cls: string }> = {
   noted: { label: '• Noted', cls: 'border-stone-600 text-stone-300' },
 };
 
+const OTHER_SECTIONS: Record<string, string> = { graph: 'Task graph', general: 'General' };
+
 const sectionName = (section: AuditEntry['section']) =>
-  section === 'graph' ? 'Task graph' : section === 'general' ? 'General' : SECTION_LABEL[section];
+  OTHER_SECTIONS[section] ?? SECTION_LABEL[section as keyof typeof SECTION_LABEL];
 
 /** Issues caught by Devil's Advocate and how each was resolved. */
 export function AuditTrail({ entries, rounds }: { entries: AuditEntry[]; rounds: number }) {

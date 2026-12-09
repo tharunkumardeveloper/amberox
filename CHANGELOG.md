@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.5.0 (2026-12-09)
+- Client held to the same limits as the server (complexity ≤ 8, ≤ 30-line functions, ≤ 200-line files, ≤ 3 params, SonarJS); graph, task graph, API, SSE, .ics and hooks split into small units; ids use the crypto generator.
+
 ## 1.4.1 (2026-12-09)
 - 43 new server unit tests (125 total); coverage gate raised to 87%.
 - Fix: the rule-based fallback planner could overspend tiny budgets; it now keeps a 5% reserve and fits the limit.

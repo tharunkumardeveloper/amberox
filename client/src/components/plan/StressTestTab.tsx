@@ -38,13 +38,15 @@ function Scenario({ scenario }: { scenario: StressScenario }) {
   );
 }
 
+function resilienceTone(score: number): string {
+  if (score >= 75) return 'text-emerald-300';
+  return score >= 50 ? 'text-amber-300' : 'text-rose-300';
+}
+
+const BUTTON_TEXT: Record<string, string> = { loading: 'Stress-testing…', done: 'Run again' };
+
 function Report({ report }: { report: StressReport }) {
-  const tone =
-    report.resilience >= 75
-      ? 'text-emerald-300'
-      : report.resilience >= 50
-        ? 'text-amber-300'
-        : 'text-rose-300';
+  const tone = resilienceTone(report.resilience);
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-baseline gap-3">
@@ -95,11 +97,7 @@ export function StressTestTab({ plan }: { plan: PlanResult }) {
           onClick={() => void run()}
           disabled={state.status === 'loading'}
         >
-          {state.status === 'loading'
-            ? 'Stress-testing…'
-            : state.status === 'done'
-              ? 'Run again'
-              : 'Run the stress test'}
+          {BUTTON_TEXT[state.status] ?? 'Run the stress test'}
         </button>
       </div>
       {state.status === 'loading' ? <div className="skeleton h-40 w-full" /> : null}

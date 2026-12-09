@@ -71,6 +71,50 @@ function failedState(prev: PlanRunState, error: unknown): PlanRunState {
 
 const CLOSED_EARLY = 'The connection closed before the plan was finished. Please try again.';
 
+type SetState = (update: (prev: PlanRunState) => PlanRunState) => void;
+
+/** Streams one run into state; a stream that ends without a final event is an error. */
+async function streamInto(stream: Streamer, signal: AbortSignal, setState: SetState) {
+  let finished = false;
+  try {
+    await stream((event) => {
+      if (event.type === 'run_completed' || event.type === 'run_failed') finished = true;
+      setState((prev) => applyEvent(prev, event));
+    }, signal);
+    if (!finished && !signal.aborted) {
+      setState((prev) => ({ ...prev, status: 'error', error: CLOSED_EARLY }));
+    }
+  } catch (error) {
+    if (!signal.aborted) setState((prev) => failedState(prev, error));
+  }
+}
+
+/** Stops whatever is streaming and resets, keeping the brief when cancelling. */
+function useStops(controllerRef: { current: AbortController | null }, setState: SetState) {
+  const stop = useCallback(
+    (keepInput: boolean) => {
+      controllerRef.current?.abort();
+      controllerRef.current = null;
+      setState((prev) => ({ ...INITIAL, input: keepInput ? prev.input : null, runId: prev.runId }));
+    },
+    [controllerRef, setState],
+  );
+  const cancel = useCallback(() => stop(true), [stop]);
+  const reset = useCallback(() => stop(false), [stop]);
+  return { cancel, reset };
+}
+
+/** A saved plan opens as a finished run, with its event history rebuilt. */
+const savedState = (prev: PlanRunState, plan: PlanResult): PlanRunState => ({
+  ...INITIAL,
+  status: 'done',
+  events: eventsFromPlan(plan),
+  result: plan,
+  input: plan.input,
+  source: 'saved',
+  runId: prev.runId + 1,
+});
+
 /**
  * Owns one planning run: streams agent events from the API, collects them in
  * order, and exposes the final plan or a friendly error. Also replays the free
@@ -84,26 +128,8 @@ export function usePlanRun() {
     controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
-    setState((prev) => ({
-      ...INITIAL,
-      status: 'running',
-      input,
-      recorded,
-      runId: prev.runId + 1,
-    }));
-
-    let finished = false;
-    try {
-      await stream((event) => {
-        if (event.type === 'run_completed' || event.type === 'run_failed') finished = true;
-        setState((prev) => applyEvent(prev, event));
-      }, controller.signal);
-      if (!finished && !controller.signal.aborted) {
-        setState((prev) => ({ ...prev, status: 'error', error: CLOSED_EARLY }));
-      }
-    } catch (error) {
-      if (!controller.signal.aborted) setState((prev) => failedState(prev, error));
-    }
+    setState((prev) => ({ ...INITIAL, status: 'running', input, recorded, runId: prev.runId + 1 }));
+    await streamInto(stream, controller.signal, setState);
   }, []);
 
   /** Starts a live run (uses AI quota). */
@@ -112,38 +138,16 @@ export function usePlanRun() {
       run((onEvent, signal) => streamPlan(input, onEvent, signal), input, false),
     [run],
   );
-
   /** Replays the recorded example run (free, instant, honest about being recorded). */
   const startExample = useCallback(
     (input: EventInput | null = null) => run(streamExample, input, true),
     [run],
   );
-
-  const cancel = useCallback(() => {
-    controllerRef.current?.abort();
-    controllerRef.current = null;
-    setState((prev) => ({ ...INITIAL, input: prev.input, runId: prev.runId }));
-  }, []);
-
-  const reset = useCallback(() => {
-    controllerRef.current?.abort();
-    controllerRef.current = null;
-    setState((prev) => ({ ...INITIAL, runId: prev.runId }));
-  }, []);
-
+  const { cancel, reset } = useStops(controllerRef, setState);
   const loadPlan = useCallback((plan: PlanResult) => {
     controllerRef.current?.abort();
-    setState((prev) => ({
-      ...INITIAL,
-      status: 'done',
-      events: eventsFromPlan(plan),
-      result: plan,
-      input: plan.input,
-      source: 'saved',
-      runId: prev.runId + 1,
-    }));
+    setState((prev) => savedState(prev, plan));
   }, []);
-
   /** Applies an edit made after the run (e.g. "move lunch to 1 pm") to the finished plan. */
   const updateResult = useCallback((patch: Partial<PlanResult>) => {
     setState((prev) => (prev.result ? { ...prev, result: { ...prev.result, ...patch } } : prev));

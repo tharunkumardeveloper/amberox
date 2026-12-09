@@ -90,6 +90,19 @@ function EmailForm({ onSend, busy }: { onSend: (email: string) => void; busy: bo
   );
 }
 
+/** A light shape check (the server validates properly): one @, a dot after it, no spaces. */
+function isEmail(value: string): boolean {
+  const at = value.indexOf('@');
+  const dot = value.lastIndexOf('.');
+  return (
+    !/\s/.test(value) &&
+    at > 0 &&
+    at === value.lastIndexOf('@') &&
+    dot > at + 1 &&
+    dot < value.length - 1
+  );
+}
+
 /** Copy, print, .ics, save, email and "plan another". */
 export function PlanActions({ plan, emailEnabled, onSave, onEmail, onNewPlan }: PlanActionsProps) {
   const { toast, say } = useToast();
@@ -107,7 +120,7 @@ export function PlanActions({ plan, emailEnabled, onSave, onEmail, onNewPlan }: 
     setBusy(null);
   };
   const send = (email: string) => {
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) say('Enter a valid email address.');
+    if (!isEmail(email)) say('Enter a valid email address.');
     else void run('email', () => onEmail(email));
   };
 

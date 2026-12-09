@@ -1,4 +1,5 @@
 import { dueLabel } from './format';
+import { randomId } from './id';
 import type { PlanResult } from '../types';
 
 /** Escapes text per RFC 5545 §3.3.11 (backslash, semicolon, comma, newline). */
@@ -42,12 +43,38 @@ function utcStamp(date: Date): string {
     .replace(/\.\d{3}/, '');
 }
 
-function uid(): string {
-  const random =
-    typeof crypto !== 'undefined' && 'randomUUID' in crypto
-      ? crypto.randomUUID()
-      : Math.random().toString(36).slice(2);
-  return `${random}@amberox`;
+const uid = () => randomId() + '@amberox';
+
+const vevent = (stamp: string, fields: string[]) => [
+  'BEGIN:VEVENT',
+  'UID:' + uid(),
+  'DTSTAMP:' + stamp,
+  ...fields,
+  'END:VEVENT',
+];
+
+/** Start and end of the whole event: first to last slot, else the brief's window, else all day. */
+function eventTimes(plan: PlanResult, day: string): string[] {
+  const first = plan.schedule[0]?.time_start ?? plan.input.startTime;
+  const last = plan.schedule[plan.schedule.length - 1]?.time_end ?? plan.input.endTime;
+  if (!first || !last) return [`DTSTART;VALUE=DATE:${day}`];
+  return [`DTSTART:${day}T${compactTime(first)}`, `DTEND:${day}T${compactTime(last)}`];
+}
+
+/** The main event: summary, checklist in the description, location. */
+function mainEvent(plan: PlanResult, day: string): string[] {
+  const { input } = plan;
+  const title = input.city ? `${input.eventType} · ${input.city}` : input.eventType;
+  const checklist = plan.checklist
+    .map((item) => `☐ ${item.task} (${dueLabel(item.due)}, ${item.priority})`)
+    .join('\n');
+  const description = `${plan.summary}\n\nChecklist:\n${checklist}`;
+  return [
+    ...eventTimes(plan, day),
+    'SUMMARY:' + escapeIcsText(title),
+    'DESCRIPTION:' + escapeIcsText(description),
+    ...(input.city ? ['LOCATION:' + escapeIcsText(input.city)] : []),
+  ];
 }
 
 /**
@@ -56,47 +83,25 @@ function uid(): string {
  * items are included in the main event's description.
  */
 export function buildIcs(plan: PlanResult, now: Date = new Date()): string {
-  const { input } = plan;
-  const day = compactDate(input.date);
+  const day = compactDate(plan.input.date);
   const stamp = utcStamp(now);
-  const title = `${input.eventType}${input.city ? ` · ${input.city}` : ''}`;
-  const checklist = plan.checklist
-    .map((item) => `☐ ${item.task} (${dueLabel(item.due)}, ${item.priority})`)
-    .join('\n');
-  const first = plan.schedule[0]?.time_start ?? input.startTime;
-  const lastSlot = plan.schedule[plan.schedule.length - 1]?.time_end ?? input.endTime;
-
-  const lines: string[] = [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//Amberox//Event Planner//EN',
-    'CALSCALE:GREGORIAN',
-    'METHOD:PUBLISH',
-    'BEGIN:VEVENT',
-    `UID:${uid()}`,
-    `DTSTAMP:${stamp}`,
-    ...(first && lastSlot
-      ? [`DTSTART:${day}T${compactTime(first)}`, `DTEND:${day}T${compactTime(lastSlot)}`]
-      : [`DTSTART;VALUE=DATE:${day}`]),
-    `SUMMARY:${escapeIcsText(title)}`,
-    `DESCRIPTION:${escapeIcsText(`${plan.summary}\n\nChecklist:\n${checklist}`)}`,
-    ...(input.city ? [`LOCATION:${escapeIcsText(input.city)}`] : []),
-    'END:VEVENT',
-  ];
-
-  for (const slot of plan.schedule) {
-    lines.push(
-      'BEGIN:VEVENT',
-      `UID:${uid()}`,
-      `DTSTAMP:${stamp}`,
+  const slots = plan.schedule.flatMap((slot) =>
+    vevent(stamp, [
       `DTSTART:${day}T${compactTime(slot.time_start)}`,
       `DTEND:${day}T${compactTime(slot.time_end)}`,
-      `SUMMARY:${escapeIcsText(slot.activity)}`,
-      `DESCRIPTION:${escapeIcsText(`Owner: ${slot.owner}`)}`,
-      'END:VEVENT',
-    );
-  }
-  lines.push('END:VCALENDAR');
+      'SUMMARY:' + escapeIcsText(slot.activity),
+      'DESCRIPTION:' + escapeIcsText('Owner: ' + slot.owner),
+    ]),
+  );
+  const header = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Amberox//Event Planner//EN'];
+  const lines = [
+    ...header,
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    ...vevent(stamp, mainEvent(plan, day)),
+    ...slots,
+    'END:VCALENDAR',
+  ];
   return `${lines.map(foldIcsLine).join('\r\n')}\r\n`;
 }
 

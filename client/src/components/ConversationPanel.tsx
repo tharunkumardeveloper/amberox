@@ -59,6 +59,19 @@ function placeholderFor(
   return { text, disabled: false };
 }
 
+type Presence = 'live' | 'online' | 'offline';
+
+const PRESENCE: Record<Presence, { dot: string; text: string }> = {
+  live: { dot: 'bg-sky-400 motion-safe:animate-pulse', text: 'Agents live' },
+  online: { dot: 'bg-emerald-400', text: 'Concierge online' },
+  offline: { dot: 'bg-stone-500', text: 'Concierge offline' },
+};
+
+function presenceOf(running: boolean, chatEnabled: boolean): Presence {
+  if (running) return 'live';
+  return chatEnabled ? 'online' : 'offline';
+}
+
 function PanelHeader({
   running,
   chatEnabled,
@@ -68,17 +81,15 @@ function PanelHeader({
   chatEnabled: boolean;
   onCollapse?: () => void;
 }) {
+  const presence = presenceOf(running, chatEnabled);
   return (
     <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-stone-800/80 px-4">
       <h2 id="conversation-title" className="text-sm font-semibold">
         Conversation
       </h2>
       <span className="flex items-center gap-1.5 text-xs text-stone-400">
-        <span
-          className={`h-2 w-2 rounded-full ${running ? 'bg-sky-400 motion-safe:animate-pulse' : chatEnabled ? 'bg-emerald-400' : 'bg-stone-500'}`}
-          aria-hidden="true"
-        />
-        {running ? 'Agents live' : chatEnabled ? 'Concierge online' : 'Concierge offline'}
+        <span className={`h-2 w-2 rounded-full ${PRESENCE[presence].dot}`} aria-hidden="true" />
+        {PRESENCE[presence].text}
         {onCollapse ? (
           <button
             type="button"
