@@ -5,6 +5,7 @@ import { cleanText } from './input.js';
 export const BRIEF_FIELDS = [
   'eventType',
   'date',
+  'endDate',
   'budget',
   'guests',
   'city',
@@ -19,6 +20,7 @@ export const REQUIRED_FIELDS = ['eventType', 'date', 'budget', 'guests'] as cons
 export type BriefDraft = Partial<{
   eventType: string;
   date: string;
+  endDate: string;
   budget: number;
   guests: number;
   city: string;
@@ -51,6 +53,7 @@ export const conciergeOutputSchema = z.object({
   updates: z.object({
     eventType: z.string().nullable(),
     date: z.string().nullable(),
+    endDate: z.string().nullable().optional(),
     budget: z.number().nullable(),
     guests: z.number().nullable(),
     city: z.string().nullable(),

@@ -11,6 +11,10 @@ export const planPayloadSchema = z.object({
   input: z.object({
     eventType: z.string().max(80),
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    endDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
     budget: z.number().positive(),
     guests: z.number().int().positive(),
     city: z.string().max(60).optional(),

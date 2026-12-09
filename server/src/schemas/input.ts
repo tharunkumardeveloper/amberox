@@ -73,12 +73,17 @@ export function makeEventInputSchema(today: () => string = todayIso) {
       budget: budgetField,
       guests: guestsField,
       city: text(INPUT_LIMITS.cityMax).optional(),
+      endDate: z.string().regex(DATE_RE, 'End date must be YYYY-MM-DD').optional(),
       startTime: timeField.optional(),
       endTime: z.preprocess(endOfDay, timeField).optional(),
       notes: text(INPUT_LIMITS.notesMax).optional(),
     })
     .strict()
-    .refine((v) => !(v.startTime && v.endTime) || v.endTime > v.startTime, {
+    .refine((v) => !v.endDate || v.endDate >= v.date, {
+      message: 'End date must be on or after the start date',
+      path: ['endDate'],
+    })
+    .refine((v) => !(v.startTime && v.endTime) || v.endDate || v.endTime > v.startTime, {
       message: 'End time must be after start time',
       path: ['endTime'],
     });

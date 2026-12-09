@@ -10,6 +10,8 @@ export type Priority = 'high' | 'medium' | 'low';
 export interface EventInput {
   eventType: string;
   date: string;
+  /** Last day for a multi-day event; absent for a single-day event. */
+  endDate?: string;
   budget: number;
   guests: number;
   city?: string;
@@ -183,6 +185,7 @@ export interface ApiConfig {
 export interface BriefDraft {
   eventType?: string;
   date?: string;
+  endDate?: string;
   budget?: number;
   guests?: number;
   city?: string;

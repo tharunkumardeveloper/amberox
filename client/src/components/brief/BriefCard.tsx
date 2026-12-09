@@ -9,10 +9,10 @@ import { BriefTicket } from './BriefTicket';
 import { Field, type FieldRenderProps } from './Field';
 import {
   endOfDay,
-  FIELD_LABEL,
   filledRequired,
   REQUIRED_FIELDS,
   visibleErrors,
+  statusText,
 } from '../../lib/brief';
 import { LIMITS, validateForm, type FormValues } from '../../lib/example';
 import { todayIst } from '../../lib/format';
@@ -67,6 +67,16 @@ const time =
   );
 
 /** The form's fields, in layout order (3 columns on wide screens). */
+const dateInput: Control = (props, value, set) => (
+  <input
+    {...props}
+    type="date"
+    min={todayIst()}
+    value={value}
+    onChange={(e) => set(e.target.value)}
+  />
+);
+
 const FIELDS: {
   name: BriefField;
   label: string;
@@ -85,15 +95,13 @@ const FIELDS: {
     name: 'date',
     label: 'Date *',
     hint: () => 'Today or later',
-    control: (props, value, set) => (
-      <input
-        {...props}
-        type="date"
-        min={todayIst()}
-        value={value}
-        onChange={(e) => set(e.target.value)}
-      />
-    ),
+    control: dateInput,
+  },
+  {
+    name: 'endDate',
+    label: 'End date',
+    hint: () => 'Multi-day only',
+    control: dateInput,
   },
   {
     name: 'budget',
@@ -114,7 +122,7 @@ const FIELDS: {
     control: text(LIMITS.cityMax, 'address-level2'),
   },
   { name: 'startTime', label: 'Start time', hint: () => '24-hour', control: time() },
-  { name: 'endTime', label: 'End time', hint: () => 'Same day', control: time(endOfDay) },
+  { name: 'endTime', label: 'End time', hint: () => 'Last day', control: time(endOfDay) },
   {
     name: 'notes',
     label: 'Notes',
@@ -132,14 +140,6 @@ const FIELDS: {
     ),
   },
 ];
-
-function statusText(missing: BriefField[], valid: boolean): string {
-  if (missing.length > 0)
-    return `Still needed: ${missing.map((f) => FIELD_LABEL[f].toLowerCase()).join(', ')}.`;
-  return valid
-    ? 'Ready. A live run takes about 20–60 seconds; your text is treated as data, never as instructions.'
-    : 'Fix the highlighted field to continue.';
-}
 
 /** The event brief: ticket summary, completeness ring, editable fields and the start button. */
 export function BriefCard({

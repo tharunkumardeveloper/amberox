@@ -16,6 +16,7 @@ import { makeEventInputSchema } from '../schemas/input.js';
 const FIELD_NAMES: Record<BriefField, string> = {
   eventType: 'event type',
   date: 'date',
+  endDate: 'end date',
   budget: 'budget',
   guests: 'guest count',
   city: 'city',
@@ -27,7 +28,9 @@ const FIELD_NAMES: Record<BriefField, string> = {
 const isBlank = (value: unknown) => value === undefined || value === null || value === '';
 
 const endsBeforeStart = (brief: Record<string, unknown>) =>
-  Boolean(brief.startTime && brief.endTime) && String(brief.endTime) <= String(brief.startTime);
+  !brief.endDate &&
+  Boolean(brief.startTime && brief.endTime) &&
+  String(brief.endTime) <= String(brief.startTime);
 
 /**
  * Keeps only values that pass the same validators as the event form, so the

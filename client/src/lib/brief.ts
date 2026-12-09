@@ -6,6 +6,7 @@ export const REQUIRED_FIELDS: RequiredBriefField[] = ['eventType', 'date', 'budg
 export const FIELD_LABEL: Record<BriefField, string> = {
   eventType: 'Event type',
   date: 'Date',
+  endDate: 'Ends',
   budget: 'Budget',
   guests: 'Guests',
   city: 'City',
@@ -37,6 +38,7 @@ const positiveNumber = (max: number, integer: boolean) => (value: string) => {
 const PARSERS: { [K in BriefField]: (value: string) => BriefDraft[K] | undefined } = {
   eventType: text(LIMITS.eventTypeMax),
   date: (v) => (DATE.test(v) ? v : undefined),
+  endDate: (v) => (DATE.test(v) ? v : undefined),
   budget: positiveNumber(LIMITS.budgetMax, false),
   guests: positiveNumber(LIMITS.guestsMax, true),
   city: text(LIMITS.cityMax),
@@ -111,4 +113,12 @@ export function visibleErrors(
       shown[field as BriefField] = messages[0];
   }
   return shown;
+}
+
+export function statusText(missing: BriefField[], valid: boolean): string {
+  if (missing.length > 0)
+    return `Still needed: ${missing.map((f) => FIELD_LABEL[f].toLowerCase()).join(', ')}.`;
+  return valid
+    ? 'Ready. A live run takes about 20–60 seconds; your text is treated as data, never as instructions.'
+    : 'Fix the highlighted field to continue.';
 }

@@ -122,7 +122,8 @@ export function PlanSummary({
     <div className="panel print-expand space-y-3 p-4">
       <div>
         <p className="text-xs text-stone-400 tabular-nums">
-          {formatDate(input.date)} · {input.guests} guests
+          {formatDate(input.date)}
+          {input.endDate ? ` – ${formatDate(input.endDate)}` : ''} · {input.guests} guests
           {input.city ? ` · ${input.city}` : ''}
           {input.startTime && input.endTime ? ` · ${input.startTime}–${input.endTime}` : ''}
         </p>

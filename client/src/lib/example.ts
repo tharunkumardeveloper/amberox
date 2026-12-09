@@ -5,6 +5,7 @@ import type { EventInput } from '../types';
 export interface FormValues {
   eventType: string;
   date: string;
+  endDate: string;
   budget: string;
   guests: string;
   city: string;
@@ -16,6 +17,7 @@ export interface FormValues {
 export const EMPTY_FORM: FormValues = {
   eventType: '',
   date: '',
+  endDate: '',
   budget: '',
   guests: '',
   city: '',
@@ -29,6 +31,7 @@ export function exampleForm(): FormValues {
   return {
     eventType: 'College tech fest',
     date: addDays(todayIst(), 30),
+    endDate: '',
     budget: '50000',
     guests: '200',
     city: 'Chennai',
@@ -91,8 +94,12 @@ const CHECKS: Partial<Record<keyof FormValues, FieldCheck>> = {
     notes.trim().length > LIMITS.notesMax
       ? `Keep notes under ${LIMITS.notesMax} characters.`
       : undefined,
-  endTime: ({ startTime, endTime }) =>
-    startTime && endTime && endTime <= startTime
+  endDate: ({ date, endDate }) =>
+    endDate && date && endDate < date
+      ? 'The end date must be on or after the start date.'
+      : undefined,
+  endTime: ({ startTime, endTime, endDate }) =>
+    !endDate && startTime && endTime && endTime <= startTime
       ? 'End time must be after the start time.'
       : undefined,
 };
@@ -101,6 +108,7 @@ const CHECKS: Partial<Record<keyof FormValues, FieldCheck>> = {
 function toInput(values: FormValues): EventInput {
   const optional = {
     city: values.city.trim(),
+    endDate: values.endDate && values.endDate !== values.date ? values.endDate : '',
     startTime: values.startTime,
     endTime: values.endTime,
     notes: values.notes.trim(),
@@ -135,6 +143,7 @@ export function inputToForm(input: EventInput): FormValues {
   return {
     eventType: input.eventType,
     date: input.date,
+    endDate: input.endDate ?? '',
     budget: String(input.budget),
     guests: String(input.guests),
     city: input.city ?? '',

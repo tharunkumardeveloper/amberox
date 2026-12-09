@@ -12,6 +12,8 @@ export function eventDataBlock(input: EventInput, today: string): string {
   const data = {
     eventType: input.eventType,
     date: input.date,
+    endDate: input.endDate ?? input.date,
+    days: input.endDate ? daysBetween(input.date, input.endDate) + 1 : 1,
     daysUntilEvent: daysBetween(today, input.date),
     budgetINR: input.budget,
     guests: input.guests,

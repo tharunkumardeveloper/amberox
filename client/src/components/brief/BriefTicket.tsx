@@ -3,12 +3,20 @@ import type { FormValues } from '../../lib/example';
 import { formatDate } from '../../lib/format';
 import type { BriefField } from '../../types';
 
+/** "12 Dec" or "12 Dec – 14 Dec" for a multi-day event. */
+function dateRange(date: string, endDate: string): string {
+  if (!date) return '';
+  return endDate && endDate !== date
+    ? `${formatDate(date)} – ${formatDate(endDate)}`
+    : formatDate(date);
+}
+
 /** Summary chips for the ticket stub (empty chips show the field name). */
 function briefChips(values: FormValues): { label: string; value: string; field: BriefField }[] {
   const time =
     values.startTime || values.endTime ? `${values.startTime || '…'}–${values.endTime || '…'}` : '';
   return [
-    { field: 'date', label: 'Date', value: values.date ? formatDate(values.date) : '' },
+    { field: 'date', label: 'Date', value: dateRange(values.date, values.endDate) },
     {
       field: 'guests',
       label: 'Guests',
